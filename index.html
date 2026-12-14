@@ -62,6 +62,29 @@ nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
 </header>
 <div id="msg" aria-live="polite"></div>
 <datalist id="items"></datalist>
+<style>
+#picker{position:fixed;z-index:50;display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 36px rgb(0 0 0/.3);overflow:hidden}
+.pk-cats{overflow-y:auto;border-right:1px solid var(--line);padding:6px;display:grid;align-content:start;gap:2px;background:var(--bg)}
+.pk-cats button{min-height:34px;display:flex;align-items:center;gap:8px;padding:3px 8px;font:600 13px/1.15 Barlow,sans-serif;text-align:start;border:0;background:none;border-radius:5px}
+.pk-cats button:hover{background:var(--line)}
+.pk-cats button:disabled{opacity:.4;cursor:default;background:none}
+.pk-cats button[aria-pressed=true]{background:var(--acc);color:#1d1f22}
+.pk-cats img{width:22px;height:22px;object-fit:contain;flex:none}
+.pk-cats small{margin-inline-start:auto;font-weight:400;opacity:.75}
+.pk-body{overflow-y:auto;padding:4px 10px 12px}
+.pk-body h4{font:700 15px "Barlow Condensed",sans-serif;color:var(--mut);margin:10px 0 6px;text-transform:uppercase;letter-spacing:.04em}
+.pk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}
+.pk-it{display:grid;justify-items:center;align-content:start;gap:3px;padding:6px 4px;min-height:96px;font:400 12px/1.2 Barlow,sans-serif;text-align:center;background:var(--bg)}
+.pk-it img{width:44px;height:44px;object-fit:contain}
+.pk-it span{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pk-it em{font-style:normal;font-size:11px;font-weight:600;color:var(--acc2)}
+.pk-it:hover,.pk-it:focus-visible{border-color:var(--acc)}
+.pk-it.cur{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.pk-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:13px;color:var(--mut);padding:6px 0 0}
+.pk-top button{min-height:32px;font-size:13px;padding:0 10px}
+@media(max-width:640px){#picker{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.pk-cats{display:flex;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.pk-cats button{flex:none}}
+</style>
+<div id="picker" hidden><div class="pk-cats" id="pkCats" aria-label="Rubriques"></div><div class="pk-body" id="pkBody"></div></div>
 
 <main>
 <style>
@@ -97,6 +120,7 @@ section h2{font-size:clamp(28px,3.6vw,38px);margin-bottom:6px}
 .srow{display:grid;grid-template-columns:24px minmax(0,1fr) 44px 44px 44px;gap:4px;align-items:center}
 .srow button{padding:0}
 .srow .n{color:var(--mut);font-size:14px;text-align:center}
+.srow .smode{grid-column:2/-1;font-size:14px;min-height:36px;padding:4px 8px;margin-bottom:6px}
 #view{position:relative;height:clamp(420px,64vh,660px);background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:grab}
 #view canvas{display:block}
 #lab{position:absolute;inset:0;pointer-events:none;overflow:hidden}
@@ -132,6 +156,7 @@ section h2{font-size:clamp(28px,3.6vw,38px);margin-bottom:6px}
 <span><i style="background:#c4621b"></i>Répartiteur de fin</span>
 <span><i style="background:#8a8f98"></i>Merger</span>
 <span><i style="background:#d9a441"></i>Conteneur d'entrée</span>
+<span><i style="background:#7fb0d9"></i>2 conteneurs (voies séparées)</span>
 <span><i style="background:#b04a3a"></i>Tampon de boucle</span>
 <span><i style="background:#555a61"></i>Quarantaine</span>
 <span><i style="background:#b3b3b3"></i>Boucle, collecteurs</span>
@@ -175,7 +200,7 @@ img.ic{width:24px;height:24px;object-fit:contain;vertical-align:middle;margin-in
 <p class="lead">Un item par conteneur. La charge d'un hall additionne les flux de ses items. Un item placé dans deux halls part dans le premier sur la voie.</p>
 <div class="tiles" id="hubTiles"></div>
 <div class="bar2">
-<label>Où est stocké…<input id="find" list="items" placeholder="Plaque de fer" autocomplete="off"></label>
+<label>Où est stocké…<input id="find" data-pick placeholder="Plaque de fer" autocomplete="off"></label>
 <button id="hallAdd">Ajouter un hall</button>
 <button data-a="copy" id="endCopy">Copier le filtre du répartiteur de fin</button>
 </div>
@@ -206,7 +231,7 @@ td input[type=number]{max-width:120px}
 <form class="qa" id="qform"><input id="q" placeholder="Plaque de fer 30/min dans Camions" autocomplete="off" list="items" aria-label="Saisie rapide"><button class="go">Ajouter</button></form>
 <p class="hint" id="qmsg"></p>
 <form class="add" id="aform">
-<input id="ai" list="items" placeholder="Item" aria-label="Item" autocomplete="off">
+<input id="ai" data-pick placeholder="Item" aria-label="Item" autocomplete="off">
 <input id="ad" type="number" min="0" step="any" placeholder="Débit /min" aria-label="Débit par minute" inputmode="decimal">
 <select id="as" aria-label="Source"></select>
 <button>Ajouter</button>
@@ -214,8 +239,8 @@ td input[type=number]{max-width:120px}
 </div>
 <div class="tiles" id="fluxTiles" style="margin-top:18px"></div>
 <div class="two">
-<div class="card"><h3>Charge des sources</h3><div class="bars" id="srcBars"></div><p class="hint">Capacité d'une source : tous ses convoyeurs. Trait : 90 %, la marge à garder pour la boucle.</p></div>
-<div class="card"><h3>Charge des halls</h3><div class="bars" id="hallBars"></div><p class="hint">Capacité d'un hall : ses 2 tapis.</p></div>
+<div class="card"><h3>Charge des entrées</h3><div class="bars" id="srcBars"></div><p class="hint">Source à conteneur industriel : une seule entrée, avec la capacité de tous ses convoyeurs. Source à 2 conteneurs : 2 entrées indépendantes, une par voie. Trait : 90 %, la marge à garder pour la boucle.</p></div>
+<div class="card"><h3>Charge des halls</h3><div class="bars" id="hallBars"></div><p class="hint" id="hallHint"></p></div>
 </div>
 <div class="card" style="margin-top:16px">
 <h3 style="font-size:24px;margin-bottom:8px">Tous les flux</h3>
@@ -312,8 +337,8 @@ const BY=new Map(ITEMS.map(x=>[norm(x.nom),x]));
 // Anciens noms approximatifs, pour les données déjà enregistrées.
 const RENAME={"tige de fer":"Barre de fer","fil":"Fil électrique","poutre industrielle encastree":"Poutre en béton armé","feuille d'aluminium":"Tôle d'aluminium","boitier en aluminium":"Boîtiers en aluminium","carburant emballe":"Carburant conditionné"};
 const canon=s=>{const k=norm(s);if(RENAME[k])return RENAME[k];const x=BY.get(k);return x?x.nom:String(s).trim();};
-const ICON='https://static.satisfactory-calculator.com/img/gameStable1.0/';
-const ico=n=>{const x=BY.get(norm(n));return x&&x.ic?'<img class="ic" src="'+ICON+x.ic+'_256.png" alt="" width="24" height="24" loading="lazy">':'';};
+const ICON='icons/';
+const ico=n=>{const x=BY.get(norm(n));return x&&x.ic?'<img class="ic" src="'+ICON+x.ic+'.png" alt="" width="24" height="24" loading="lazy">':'';};
 const slotName=(hi,ci)=>letter(hi)+(ci+1);
 const defaults=()=>({version:2,savedAt:'',config:{p:3,ml:4,mh:4,v:2,o:1},sources:['Convoyeurs','Camions','Train'].map(n=>({id:uid(),nom:n})),halls:[6,6,8,8,8,8].map(c=>({id:uid(),items:Array(c).fill('')})),flux:[]});
 const sanitize=d=>{
@@ -324,9 +349,9 @@ const sanitize=d=>{
   halls.forEach(h=>{if(!h.items.length)h.items=[''];});
   const old=!(d.version>=2);
   return{version:2,savedAt:str(d.savedAt,40),config:{p:old?3:cl(d.config&&d.config.p,1,6,3),o:cl(d.config&&d.config.o,1,2,1),ml:cl(d.config&&d.config.ml,3,6,5),mh:cl(d.config&&d.config.mh,3,6,4),v:cl(d.config&&d.config.v,1,2,2)},
-    sources:d.sources.slice(0,18).map(s=>({id:str(s&&s.id,20)||uid(),nom:str(s&&s.nom,40)})),
+    sources:d.sources.slice(0,18).map(s=>({id:str(s&&s.id,20)||uid(),nom:str(s&&s.nom,40),sep:!!(s&&s.sep)})),
     halls:halls.length?halls:defaults().halls,
-    flux:(Array.isArray(d.flux)?d.flux:[]).slice(0,600).map(f=>({id:str(f&&f.id,20)||uid(),item:canon(str(f&&f.item,60)),debit:Math.max(0,Number(f&&f.debit)||0),source:str(f&&f.source,20)}))};
+    flux:(Array.isArray(d.flux)?d.flux:[]).slice(0,600).map(f=>({id:str(f&&f.id,20)||uid(),item:canon(str(f&&f.item,60)),debit:Math.max(0,Number(f&&f.debit)||0),source:str(f&&f.source,20),lane:cl(f&&f.lane,0,1,0)}))};
 };
 let S=null,hadLocal=false;
 try{S=sanitize(JSON.parse(localStorage.getItem(KEY)));hadLocal=!!S;}catch(e){}
@@ -343,16 +368,29 @@ const save=()=>{
 const lanes=()=>S.sources.flatMap((s,si)=>Array.from({length:S.config.v},(_,j)=>({si,j,nom:(s.nom||'Source '+(si+1))+(S.config.v>1?' · '+(j+1):'')})));
 const maxSrc=()=>Math.floor(18/S.config.v);
 const say=(html)=>{$('msg').innerHTML=html?'<div>'+html+'</div>':'';};
+// Une source à 2 convoyeurs entre soit dans un conteneur industriel (ses 2 voies se partagent
+// les items), soit dans 2 petits conteneurs (sep : chaque voie est une entrée indépendante).
+const isSep=s=>S.config.v===2&&!!(s&&s.sep);
+const inlets=()=>S.sources.flatMap(s=>{const nom=s.nom||'Sans nom',lane=SP[S.config.ml];
+  return isSep(s)?[0,1].map(j=>({key:s.id+'|'+j,nom:nom+' · voie '+(j+1),cap:lane})):[{key:s.id,nom,cap:S.config.v*lane}];});
+const inletKey=f=>isSep(S.sources.find(s=>s.id===f.source))?f.source+'|'+f.lane:f.source;
+const parseIn=v=>{const[source,j]=String(v||'').split('|');return{source,lane:j==='1'?1:0};};
+// En mode 1 sortie, la voie 1 alimente le tapis gauche de chaque hall et la voie 2 le droit.
+const oneSide=()=>S.config.v===2&&S.config.o===1;
+const hallOver=(D,i)=>oneSide()?D.side[i].some(v=>v>SP[S.config.mh]):D.hallLoad[i]>2*SP[S.config.mh];
+const hallBars=(D,i,pre,lr)=>oneSide()?barRow(pre+(lr||['gauche','droite'])[0],D.side[i][0],SP[S.config.mh])+barRow(pre+(lr||['gauche','droite'])[1],D.side[i][1],SP[S.config.mh]):barRow(pre||'Charge',D.hallLoad[i],2*SP[S.config.mh]);
 
 const derive=()=>{
   const loc=new Map(),fx=new Map();
   S.halls.forEach((h,hi)=>h.items.forEach((it,ci)=>{const k=norm(it);if(!k)return;if(!loc.has(k))loc.set(k,[]);loc.get(k).push({hi,ci});}));
   S.flux.forEach(f=>{const k=norm(f.item);if(!k)return;const o=fx.get(k)||{nom:f.item,total:0};o.total+=f.debit;fx.set(k,o);});
-  const hallLoad=S.halls.map(()=>0);
+  const hallLoad=S.halls.map(()=>0),side=S.halls.map(()=>[0,0]);
   fx.forEach((o,k)=>{const l=loc.get(k);if(l)hallLoad[l[0].hi]+=o.total;});
-  const srcLoad=new Map(S.sources.map(s=>[s.id,0]));
-  S.flux.forEach(f=>{if(srcLoad.has(f.source))srcLoad.set(f.source,srcLoad.get(f.source)+f.debit);});
-  return{loc,fx,hallLoad,srcLoad};
+  const sep=new Set(S.sources.filter(isSep).map(s=>s.id));
+  S.flux.forEach(f=>{const l=loc.get(norm(f.item));if(!l)return;const sd=side[l[0].hi];if(sep.has(f.source))sd[f.lane]+=f.debit;else{sd[0]+=f.debit/2;sd[1]+=f.debit/2;}});
+  const inLoad=new Map(inlets().map(i=>[i.key,0]));
+  S.flux.forEach(f=>{const k=inletKey(f);if(inLoad.has(k))inLoad.set(k,inLoad.get(k)+f.debit);});
+  return{loc,fx,hallLoad,side,inLoad};
 };
 const tile=(v,l,bad)=>'<div class="t"><b'+(bad?' class="bad"':'')+'>'+esc(v)+'</b><span>'+esc(l)+'</span></div>';
 const barRow=(name,val,cap,mark)=>{
@@ -369,8 +407,9 @@ const renderList=()=>{
 };
 
 const renderSources=()=>{
-  const D=derive();
-  $('srcList').innerHTML=S.sources.map((s,i)=>'<div class="srow"><span class="n">'+(i+1)+'</span><input data-a="src-nom" data-id="'+esc(s.id)+'" data-k="src-'+esc(s.id)+'" value="'+esc(s.nom)+'" aria-label="Nom de la source '+(i+1)+'"><button data-a="src-up" data-id="'+esc(s.id)+'" aria-label="Monter">↑</button><button data-a="src-down" data-id="'+esc(s.id)+'" aria-label="Descendre">↓</button><button data-a="src-del" data-id="'+esc(s.id)+'" aria-label="Supprimer la source">×</button></div>').join('')||'<p class="hint">Aucune source.</p>';
+  const lane=SP[S.config.ml];
+  const mode=(s,i)=>S.config.v!==2?'':'<select class="smode" data-a="src-sep" data-id="'+esc(s.id)+'" data-k="sm-'+esc(s.id)+'" aria-label="Entrée de la source '+(i+1)+'"><option value="0"'+(s.sep?'':' selected')+'>Conteneur industriel : '+fmt(2*lane)+'/min partagés</option><option value="1"'+(s.sep?' selected':'')+'>2 conteneurs : 2 × '+fmt(lane)+'/min séparés</option></select>';
+  $('srcList').innerHTML=S.sources.map((s,i)=>'<div class="srow"><span class="n">'+(i+1)+'</span><input data-a="src-nom" data-id="'+esc(s.id)+'" data-k="src-'+esc(s.id)+'" value="'+esc(s.nom)+'" aria-label="Nom de la source '+(i+1)+'"><button data-a="src-up" data-id="'+esc(s.id)+'" aria-label="Monter">↑</button><button data-a="src-down" data-id="'+esc(s.id)+'" aria-label="Descendre">↓</button><button data-a="src-del" data-id="'+esc(s.id)+'" aria-label="Supprimer la source">×</button>'+mode(s,i)+'</div>').join('')||'<p class="hint">Aucune source.</p>';
   $('srcAdd').hidden=S.sources.length>=maxSrc();
   $('cp').value=S.config.p;$('cml').value=S.config.ml;$('cmh').value=S.config.mh;$('cv').value=S.config.v;$('co').value=S.config.o;$('co').disabled=S.config.v!==2;
   const{ml,mh}=S.config,nl=S.sources.length*S.config.v,nh=2*S.halls.length,inp=nl*SP[ml],out=nh*SP[mh];
@@ -382,17 +421,17 @@ const renderHub=()=>{
   const D=derive(),cap=2*SP[S.config.mh],q=norm($('find').value);
   const slots=S.halls.reduce((a,h)=>a+h.items.length,0),used=S.halls.reduce((a,h)=>a+h.items.filter(x=>norm(x)).length,0);
   const unplaced=[...D.fx].filter(([k])=>!D.loc.has(k));
-  const over=D.hallLoad.filter(v=>v>cap).length,dups=[...D.loc.values()].filter(l=>l.length>1).length;
+  const over=S.halls.filter((_,i)=>hallOver(D,i)).length,dups=[...D.loc.values()].filter(l=>l.length>1).length;
   $('hubTiles').innerHTML=tile(used+' / '+slots,'conteneurs occupés')+tile(D.loc.size,'items différents placés')+tile(unplaced.length,'items reçus sans conteneur',unplaced.length>0)+tile(over,'halls en surcharge',over>0)+(dups?tile(dups,'items en double',1):'');
   $('halls').innerHTML=S.halls.map((h,hi)=>{
-    const load=D.hallLoad[hi],pct=load/cap*100,id=esc(h.id);
+    const id=esc(h.id);
     const list=[...new Set(h.items.map(x=>x.trim()).filter(Boolean))];
     return '<article class="hall card"><div class="hh"><h3>Hall '+letter(hi)+'</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label>Conteneurs<input type="number" min="1" max="16" step="1" data-a="hall-n" data-id="'+id+'" data-k="hn-'+id+'" value="'+h.items.length+'"></label><button data-a="hall-del" data-id="'+id+'">Supprimer ce hall</button></div></div>'
-      +barRow('Charge',load,cap)
+      +hallBars(D,hi,oneSide()?'Tapis ':'',['gauche','droit'])
       +'<div class="slots">'+h.items.map((it,ci)=>{
         const k=norm(it),dup=k&&D.loc.get(k).length>1,f=k?D.fx.get(k):null,hit=q&&k&&k.includes(q);
         const cls=!k?'':dup?'dup':f?'ok':'nf',info=!k?'Libre':dup?'En double : '+where(D,k):f?fmt(f.total)+' /min':'Aucun flux',x=BY.get(k),nm=slotName(hi,ci);
-        return '<div class="slot '+cls+(hit?' hit':'')+'"><span class="sl">'+nm+ico(it)+(x?'<span class="cat">'+esc(x.cat)+'</span>':'')+'</span><input list="items" data-a="slot" data-id="'+id+'" data-i="'+ci+'" data-k="s-'+id+'-'+ci+'" value="'+esc(it)+'" placeholder="Libre" aria-label="Conteneur '+nm+'" autocomplete="off"><span class="sf">'+esc(info)+'</span></div>';
+        return '<div class="slot '+cls+(hit?' hit':'')+'"><span class="sl">'+nm+ico(it)+(x?'<span class="cat">'+esc(x.cat)+'</span>':'')+'</span><input data-pick data-a="slot" data-id="'+id+'" data-i="'+ci+'" data-k="s-'+id+'-'+ci+'" value="'+esc(it)+'" placeholder="Libre" aria-label="Conteneur '+nm+'" autocomplete="off"><span class="sf">'+esc(info)+'</span></div>';
       }).join('')+'</div>'
       +'<div class="filt"><span>Filtre gauche et droite de ses répartiteurs : '+list.length+' item(s)</span><button data-a="copy" data-copy="'+esc(list.join('\n'))+'">Copier la liste</button></div></article>';
   }).join('');
@@ -405,19 +444,20 @@ const renderHub=()=>{
 };
 
 const renderFlux=()=>{
-  const D=derive(),lane=S.config.v*SP[S.config.ml],cap=2*SP[S.config.mh];
-  const opts=sel=>S.sources.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===sel?' selected':'')+'>'+esc(s.nom||'Sans nom')+'</option>').join('');
-  const cur=$('as').value;$('as').innerHTML=opts(cur||(S.sources[0]&&S.sources[0].id));
+  const D=derive(),IN=inlets();
+  const opts=sel=>IN.map(i=>'<option value="'+esc(i.key)+'"'+(i.key===sel?' selected':'')+'>'+esc(i.nom)+'</option>').join('');
+  const cur=$('as').value;$('as').innerHTML=opts(IN.some(i=>i.key===cur)?cur:IN[0]&&IN[0].key);
   const total=S.flux.reduce((a,f)=>a+f.debit,0),unpl=[...D.fx.keys()].filter(k=>!D.loc.has(k)).length;
-  const hOver=D.hallLoad.filter(v=>v>cap).length,sHot=S.sources.filter(s=>D.srcLoad.get(s.id)>lane*0.9).length;
-  $('fluxTiles').innerHTML=tile(fmt(total)+' /min','débit total entrant')+tile(D.fx.size,'items différents reçus')+tile(unpl,'items sans conteneur',unpl>0)+tile(sHot,'sources au-delà de 90 %',sHot>0)+tile(hOver,'halls en surcharge',hOver>0);
-  $('srcBars').innerHTML=S.sources.map(s=>barRow(s.nom||'Sans nom',D.srcLoad.get(s.id),lane,90)).join('')||'<p class="hint">Aucune source.</p>';
-  $('hallBars').innerHTML=S.halls.map((h,i)=>barRow('Hall '+letter(i),D.hallLoad[i],cap)).join('');
+  const hOver=S.halls.filter((_,i)=>hallOver(D,i)).length,sHot=IN.filter(i=>D.inLoad.get(i.key)>i.cap*0.9).length;
+  $('fluxTiles').innerHTML=tile(fmt(total)+' /min','débit total entrant')+tile(D.fx.size,'items différents reçus')+tile(unpl,'items sans conteneur',unpl>0)+tile(sHot,'entrées au-delà de 90 %',sHot>0)+tile(hOver,'halls en surcharge',hOver>0);
+  $('srcBars').innerHTML=IN.map(i=>barRow(i.nom,D.inLoad.get(i.key),i.cap,90)).join('')||'<p class="hint">Aucune source.</p>';
+  $('hallBars').innerHTML=S.halls.map((h,i)=>hallBars(D,i,'Hall '+letter(i)+(oneSide()?' · ':''))).join('');
+  $('hallHint').textContent=oneSide()?'Chaque tapis a sa propre capacité : la voie 1 des sources alimente le tapis gauche, la voie 2 le droit. Une source à conteneur industriel partage ses items entre les deux ; une source à 2 conteneurs envoie chaque item sur sa seule voie.':'Capacité d\'un hall : ses 2 tapis.';
   const ord=new Map(S.sources.map((s,i)=>[s.id,i]));
   const rows=[...S.flux].sort((a,b)=>((ord.has(a.source)?ord.get(a.source):99)-(ord.has(b.source)?ord.get(b.source):99))||a.item.localeCompare(b.item,'fr'));
   $('fluxTable').innerHTML=rows.length?'<div class="scroll"><table class="stack"><thead><tr><th>Item</th><th>Débit /min</th><th>Source</th><th>Stocké dans</th><th></th></tr></thead><tbody>'+rows.map(f=>{
     const k=norm(f.item),w=where(D,k),id=esc(f.id),known=ord.has(f.source);
-    return '<tr><td>'+ico(f.item)+'<b>'+esc(f.item)+'</b></td><td><input type="number" min="0" step="any" data-a="flux-debit" data-id="'+id+'" data-k="fd-'+id+'" value="'+f.debit+'" aria-label="Débit de '+esc(f.item)+'"></td><td><select data-a="flux-src" data-id="'+id+'" data-k="fs-'+id+'" aria-label="Source de '+esc(f.item)+'">'+(known?'':'<option value="" selected>Source supprimée</option>')+opts(f.source)+'</select></td><td>'+(w?esc(w):'<span class="w">Pas de conteneur</span>')+'</td><td><button data-a="flux-del" data-id="'+id+'">Supprimer</button></td></tr>';
+    return '<tr><td>'+ico(f.item)+'<b>'+esc(f.item)+'</b></td><td><input type="number" min="0" step="any" data-a="flux-debit" data-id="'+id+'" data-k="fd-'+id+'" value="'+f.debit+'" aria-label="Débit de '+esc(f.item)+'"></td><td><select data-a="flux-src" data-id="'+id+'" data-k="fs-'+id+'" aria-label="Source de '+esc(f.item)+'">'+(known?'':'<option value="" selected>Source supprimée</option>')+opts(inletKey(f))+'</select></td><td>'+(w?esc(w):'<span class="w">Pas de conteneur</span>')+'</td><td><button data-a="flux-del" data-id="'+id+'">Supprimer</button></td></tr>';
   }).join('')+'</tbody></table></div>':'<p class="hint" style="margin:0">Aucun flux pour l\'instant. Ajoute le premier avec la saisie rapide ci-dessus, ou <button data-a="demo">charge un exemple</button> pour voir l\'outil rempli.</p>';
 };
 
@@ -430,6 +470,11 @@ const act=(a,el)=>{
   if(pending){S=pending;pending=null;}
   const id=el.dataset.id,si=S.sources.findIndex(s=>s.id===id);
   if(a==='src-nom'){if(si>=0)S.sources[si].nom=el.value.trim().slice(0,40);}
+  else if(a==='src-sep'){
+    if(si<0)return;const s=S.sources[si];s.sep=el.value==='1';
+    // En séparant, on répartit les flux existants sur la voie la moins chargée.
+    if(s.sep){const ld=[0,0];S.flux.filter(f=>f.source===s.id).sort((x,y)=>y.debit-x.debit).forEach(f=>{f.lane=ld[0]<=ld[1]?0:1;ld[f.lane]+=f.debit;});}
+  }
   else if(a==='src-up'||a==='src-down'){const j=si+(a==='src-up'?-1:1);if(si<0||j<0||j>=S.sources.length)return;[S.sources[si],S.sources[j]]=[S.sources[j],S.sources[si]];}
   else if(a==='src-del'){if(si<0)return;const old=S.sources[si];S.sources.splice(si,1);undo('Source « '+esc(old.nom)+' » supprimée.',()=>S.sources.splice(si,0,old));}
   else if(a==='hall-n'){const h=S.halls.find(x=>x.id===id);if(!h)return;const n=Math.min(16,Math.max(1,parseInt(el.value,10)||1));h.items=h.items.slice(0,n);while(h.items.length<n)h.items.push('');}
@@ -437,7 +482,7 @@ const act=(a,el)=>{
   else if(a==='slot'){const h=S.halls.find(x=>x.id===id);if(!h)return;h.items[+el.dataset.i]=el.value.trim()?canon(el.value).slice(0,60):'';}
   else if(a==='place'){const h=S.halls.find(x=>x.id===el.value);if(!h)return;const i=h.items.findIndex(x=>!norm(x));if(i<0)return;h.items[i]=el.dataset.item;}
   else if(a==='flux-debit'){const f=S.flux.find(x=>x.id===id);if(f)f.debit=Math.max(0,Number(el.value)||0);}
-  else if(a==='flux-src'){const f=S.flux.find(x=>x.id===id);if(f)f.source=el.value;}
+  else if(a==='flux-src'){const f=S.flux.find(x=>x.id===id),p=parseIn(el.value);if(f&&p.source){f.source=p.source;f.lane=p.lane;}}
   else if(a==='flux-del'){const i=S.flux.findIndex(x=>x.id===id);if(i<0)return;const old=S.flux[i];S.flux.splice(i,1);undo('Flux « '+esc(old.item)+' » supprimé.',()=>S.flux.splice(i,0,old));}
   else if(a==='demo'){const snap=JSON.stringify(S);demo();undo('Exemple chargé : 10 flux et 9 conteneurs. La poutre en acier n\'a volontairement pas de conteneur.',()=>{S=JSON.parse(snap);});}
   else return;
@@ -468,37 +513,116 @@ $('cml').addEventListener('change',()=>{S.config.ml=+$('cml').value;refresh();})
 $('cmh').addEventListener('change',()=>{S.config.mh=+$('cmh').value;refresh();});
 $('find').addEventListener('input',renderHub);
 
-const addFlux=(item,debit,src)=>{
-  item=canon(item).slice(0,60);
-  const ex=S.flux.find(f=>norm(f.item)===norm(item)&&f.source===src);
-  if(ex){ex.debit=debit;}else S.flux.push({id:uid(),item,debit,source:src});
+// Sélecteur d'items façon jeu : rubriques à gauche, grille d'icônes, filtre par la saisie.
+// S'ouvre au clic ou dès qu'on tape dans un champ data-pick ; choisir = remplir le champ + « change ».
+const pk=$('picker');
+let pkIn=null,pkCat='',pkQ='';
+const pkPlace=()=>{
+  if(!pkIn)return;if(!pkIn.isConnected){pkClose();return;}
+  const r=pkIn.getBoundingClientRect(),W=innerWidth,H=innerHeight,w=Math.min(760,W-16);
+  const below=H-r.bottom>=300||H-r.bottom>=r.top,h=Math.min(460,(below?H-r.bottom:r.top)-14);
+  pk.style.width=w+'px';pk.style.left=Math.min(Math.max(8,r.left),W-w-8)+'px';pk.style.height=Math.max(180,h)+'px';
+  pk.style.top=below?(r.bottom+4)+'px':'auto';pk.style.bottom=below?'auto':(H-r.top+4)+'px';
+};
+const pkRender=()=>{
+  const q=norm(pkQ),cur=norm(pkIn.value),D=derive();
+  const match=x=>!q||norm(x.nom).includes(q)||norm(x.cat).includes(q);
+  const hits=ITEMS.filter(match),n=c=>hits.filter(x=>x.cat===c).length;
+  if(pkCat&&!n(pkCat))pkCat='';
+  $('pkCats').innerHTML=['',...CATS].map(c=>{const f=c&&ITEMS.find(x=>x.cat===c),k=c?n(c):hits.length;
+    return '<button type="button" data-pkcat="'+esc(c)+'" aria-pressed="'+(pkCat===c)+'"'+(k?'':' disabled')+'>'+(f?'<img src="'+ICON+f.ic+'.png" alt="">':'')+'<span>'+esc(c||'Tout')+'</span>'+(q?'<small>'+k+'</small>':'')+'</button>';}).join('');
+  const show=hits.filter(x=>!pkCat||x.cat===pkCat);
+  const top='<div class="pk-top"><span>'+(q?show.length+' résultat'+(show.length>1?'s':'')+' · Entrée pour le premier':'Clique un item, ou tape pour filtrer')+'</span>'+(pkIn.dataset.a==='slot'&&pkIn.value?'<button type="button" data-pkv="">Libérer le conteneur</button>':'')+'</div>';
+  $('pkBody').innerHTML=top+(show.length?(pkCat?[pkCat]:CATS).map(c=>{const xs=show.filter(x=>x.cat===c);if(!xs.length)return'';
+    return '<h4>'+esc(c)+'</h4><div class="pk-grid">'+xs.map(x=>{const k=norm(x.nom),w=where(D,k);
+      return '<button type="button" class="pk-it'+(k===cur?' cur':'')+'" data-pkv="'+esc(x.nom)+'" title="'+esc(x.nom+(w?' · '+w:''))+'"><img src="'+ICON+x.ic+'.png" alt="" loading="lazy"><span>'+esc(x.nom)+'</span>'+(w?'<em>'+esc(w)+'</em>':'')+'</button>';}).join('')+'</div>';}).join(''):'<p class="hint">Aucun item du catalogue ne correspond. Le texte saisi sera gardé tel quel.</p>');
+};
+const pkOpen=inp=>{
+  pkIn=inp;const x=BY.get(norm(inp.value));pkQ=x?'':inp.value;pkCat=x?x.cat:'';
+  pk.hidden=false;pkPlace();pkRender();
+  const c=pk.querySelector('.pk-it.cur');if(c)c.scrollIntoView({block:'center'});else $('pkBody').scrollTop=0;
+};
+const pkClose=()=>{pk.hidden=true;pkIn=null;};
+const pkPick=v=>{
+  const inp=pkIn;pkClose();if(!inp)return;
+  inp.value=v;inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}));
+  if(inp.id==='ai')$('ad').focus();
+};
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('input[data-pick]');if(t&&pkIn!==t)pkOpen(t);});
+document.addEventListener('input',e=>{
+  const t=e.target;if(!e.isTrusted||!t.matches('input[data-pick]'))return;
+  if(pkIn!==t)pkOpen(t);pkQ=t.value;pkCat='';pkRender();$('pkBody').scrollTop=0;
+});
+document.addEventListener('keydown',e=>{
+  const t=e.target;if(!t.matches||!t.matches('input[data-pick]'))return;
+  if(pk.hidden||pkIn!==t){if(e.key==='ArrowDown'){e.preventDefault();pkOpen(t);}return;}
+  if(e.key==='Escape'){e.preventDefault();pkClose();}
+  else if(e.key==='Tab')pkClose();
+  else if(e.key==='ArrowDown'){const b=pk.querySelector('.pk-it');if(b){e.preventDefault();b.focus();}}
+  else if(e.key==='Enter'){
+    const b=pk.querySelector('.pk-it');
+    if(pkQ&&b&&!BY.has(norm(t.value))){e.preventDefault();pkPick(b.dataset.pkv);}else pkClose();
+  }
+});
+pk.addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault();});
+pk.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.pkcat!==undefined){pkCat=b.dataset.pkcat;pkRender();$('pkBody').scrollTop=0;return;}
+  if(b.dataset.pkv!==undefined)pkPick(b.dataset.pkv);
+});
+pk.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){const i=pkIn;pkClose();if(i)i.focus();return;}
+  const b=e.target.closest('.pk-it');if(!b)return;
+  const all=[...pk.querySelectorAll('.pk-it')],i=all.indexOf(b),cols=Math.max(1,Math.round(b.parentElement.clientWidth/b.offsetWidth));
+  const d={ArrowRight:1,ArrowLeft:-1,ArrowDown:cols,ArrowUp:-cols}[e.key];
+  if(d){e.preventDefault();const nx=all[i+d];if(nx)nx.focus();else if(i+d<0&&pkIn)pkIn.focus();}
+});
+document.addEventListener('pointerdown',e=>{if(!pk.hidden&&!pk.contains(e.target)&&e.target!==pkIn)pkClose();});
+document.addEventListener('focusin',e=>{if(!pk.hidden&&!pk.contains(e.target)&&e.target!==pkIn)pkClose();});
+addEventListener('resize',pkPlace);
+addEventListener('scroll',e=>{if(!pk.contains(e.target))pkPlace();},true);
+
+const addFlux=(item,debit,src,lane)=>{
+  item=canon(item).slice(0,60);lane=lane?1:0;
+  const s=S.sources.find(x=>x.id===src),sep=isSep(s);
+  const ex=S.flux.find(f=>norm(f.item)===norm(item)&&f.source===src&&(!sep||f.lane===lane));
+  if(ex){ex.debit=debit;}else S.flux.push({id:uid(),item,debit,source:src,lane});
   refresh();
-  const s=S.sources.find(x=>x.id===src),D=derive(),w=where(D,norm(item));
-  return esc(item)+' : '+fmt(debit)+' /min depuis '+esc(s?s.nom:'?')+(ex?' (mis à jour)':'')+'. '+(w?'Stocké dans '+esc(w)+'.':'<span class="w">Pas encore de conteneur.</span>');
+  const D=derive(),w=where(D,norm(item));
+  return esc(item)+' : '+fmt(debit)+' /min depuis '+esc(s?s.nom:'?')+(sep?' · voie '+(lane+1):'')+(ex?' (mis à jour)':'')+'. '+(w?'Stocké dans '+esc(w)+'.':'<span class="w">Pas encore de conteneur.</span>');
 };
 const findSrc=t=>{const k=norm(t).replace(/^(la |le |les |l')?(source |voie )?/,'');if(!k)return null;return S.sources.find(s=>norm(s.nom)===k)||S.sources.find(s=>norm(s.nom).startsWith(k))||S.sources.find(s=>k.includes(norm(s.nom))&&norm(s.nom));};
+// « Camions 2 », « Camions · voie 2 » : la voie d'une source à 2 conteneurs. Sans voie, on prend la moins chargée.
+const findIn=t=>{
+  const mm=norm(t).match(/^(.*?)[\s·-]*(?:voie\s*)?([12])$/);
+  if(mm){const s=findSrc(mm[1]);if(s&&isSep(s))return{s,lane:+mm[2]-1};}
+  const s=findSrc(t);if(!s)return null;
+  if(!isSep(s))return{s,lane:0};
+  const D=derive();return{s,lane:D.inLoad.get(s.id+'|0')<=D.inLoad.get(s.id+'|1')?0:1};
+};
 $('qform').addEventListener('submit',e=>{
   e.preventDefault();
   const t=$('q').value.trim();
   const m=t.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(?:\/\s*(?:min|mn)|par\s+min(?:ute)?|items?\/min)?\s*(?:(?:dans|depuis|via|sur|par|de|du)\s+(.+))?$/i);
   if(!m){$('qmsg').innerHTML='<span class="x">Je n\'ai pas compris. Écris l\'item, le débit, puis la source : « Vis 120/min dans Train ».</span>';return;}
-  let src=m[3]?findSrc(m[3]):(S.sources.length===1?S.sources[0]:S.sources.find(s=>s.id===$('as').value));
-  if(!src){$('qmsg').innerHTML='<span class="x">Source « '+esc(m[3]||'')+' » introuvable. Sources : '+esc(S.sources.map(s=>s.nom).join(', '))+'.</span>';return;}
-  $('qmsg').innerHTML=addFlux(m[1],Number(m[2].replace(',','.')),src.id);
+  const p=parseIn($('as').value),ps=S.sources.find(s=>s.id===p.source);
+  const hit=m[3]?findIn(m[3]):ps?{s:ps,lane:p.lane}:null;
+  if(!hit){$('qmsg').innerHTML='<span class="x">Source « '+esc(m[3]||'')+' » introuvable. Sources : '+esc(S.sources.map(s=>s.nom).join(', '))+'.</span>';return;}
+  $('qmsg').innerHTML=addFlux(m[1],Number(m[2].replace(',','.')),hit.s.id,hit.lane);
   $('q').value='';
 });
 $('aform').addEventListener('submit',e=>{
   e.preventDefault();
-  const it=$('ai').value.trim(),d=Number($('ad').value),src=$('as').value;
-  if(!it||!(d>=0)||$('ad').value===''||!src){$('qmsg').innerHTML='<span class="x">Renseigne l\'item, le débit et la source.</span>';return;}
-  $('qmsg').innerHTML=addFlux(it,d,src);$('ai').value='';$('ad').value='';$('ai').focus();
+  const it=$('ai').value.trim(),d=Number($('ad').value),p=parseIn($('as').value);
+  if(!it||!(d>=0)||$('ad').value===''||!p.source){$('qmsg').innerHTML='<span class="x">Renseigne l\'item, le débit et la source.</span>';return;}
+  $('qmsg').innerHTML=addFlux(it,d,p.source,p.lane);$('ai').value='';$('ad').value='';$('ai').focus();
 });
 
 const demo=()=>{
   const by=n=>S.sources.find(s=>norm(s.nom)===norm(n))||S.sources[0];
   if(!S.sources.length)return;
   const ex=[['Plaque de fer',240,'Convoyeurs'],['Barre de fer',180,'Convoyeurs'],['Vis',600,'Convoyeurs'],['Béton',240,'Camions'],['Câble',120,'Camions'],['Fil électrique',300,'Camions'],['Plaque de fer renforcée',30,'Train'],['Rotor',20,'Train'],['Cadre modulaire',15,'Train'],['Poutre en acier',90,'Train']];
-  ex.forEach(([i,d,s])=>S.flux.push({id:uid(),item:i,debit:d,source:by(s).id}));
+  ex.forEach(([i,d,s])=>S.flux.push({id:uid(),item:i,debit:d,source:by(s).id,lane:0}));
   const place=[[0,'Vis'],[0,'Plaque de fer'],[1,'Fil électrique'],[1,'Béton'],[2,'Barre de fer'],[2,'Câble'],[3,'Plaque de fer renforcée'],[3,'Rotor'],[3,'Cadre modulaire']];
   place.forEach(([h,it])=>{const H=S.halls[Math.min(h,S.halls.length-1)],i=H.items.findIndex(x=>!norm(x));if(i>=0)H.items[i]=it;});
 };
@@ -585,7 +709,7 @@ const show=()=>{
 addEventListener('hashchange',show);
 
 const LC=[0x4aa3df,0xe0c341,0x3fbf8f,0xd4537e,0x9b7fe0,0x7cc242];
-const SPL=0xfa9549,END=0xc4621b,MG=0x8a8f98,BUF=0xb04a3a,Q=0x555a61,CL=0xb3b3b3,HALL=0x2f9e8f;
+const SPL=0xfa9549,END=0xc4621b,SMALL=0x7fb0d9,MG=0x8a8f98,BUF=0xb04a3a,Q=0x555a61,CL=0xb3b3b3,HALL=0x2f9e8f;
 const view=$('view'),lab=$('lab');
 let ren=null,sc,cam,ctl,root;
 const labels=[],fit={};
@@ -648,10 +772,12 @@ const build3d=keepCam=>{
   const bySrc=new Map();LN.forEach((l,k)=>{if(!bySrc.has(l.si))bySrc.set(l.si,[]);bySrc.get(l.si).push(k);});
   bySrc.forEach((ks,si)=>{
     const c=LC[si%LC.length],ys=ks.map(k=>yF(fl(k))),lo=Math.min(...ys),hi=Math.max(...ys),ym=(lo+hi)/2,Z=zr(ks[0]),h=hi-lo+1.8;
-    box(2.6,h,2.6,0xd9a441,x0-5,ym,Z);box(2.4,h,2.4,c,x0-10.5,ym,Z);
+    const sep=isSep(S.sources[si]);
+    if(sep)ys.forEach(y=>box(2,1.3,2,SMALL,x0-5,y,Z));else box(2.6,h,2.6,0xd9a441,x0-5,ym,Z);
+    box(2.4,h,2.4,c,x0-10.5,ym,Z);
     ys.forEach(y=>seg([x0-9.3,y,Z],[x0-6.3,y,Z],c));
     L(S.sources[si].nom||'Source '+(si+1),x0-10.5,hi+1.2,Z,1);
-    if(si===LN[N-1].si)L("Conteneur d'entrée",x0-5,hi+1.2,Z);
+    if(si===LN[N-1].si)L(sep?'2 conteneurs':"Conteneur d'entrée",x0-5,hi+1.2,Z);
   });
   for(let i=0;i<H;i++){
     const x=hx(i);
@@ -675,10 +801,11 @@ const build3d=keepCam=>{
 
 const stats3d=(TS,K,N,H,LN,one)=>{
   const{ml,mh,v}=S.config,lane=SP[ml],hall=SP[mh],ns=new Set(LN.map(l=>l.si)).size,p=Math.min(S.config.p,Math.max(ns,1)),F=ns?Math.ceil(ns/p)*v:0;
+  const nsep=[...new Set(LN.map(l=>l.si))].filter(si=>isSep(S.sources[si])).length;
   const mc=s=>K[s].length>1?TS[s].levels.reduce((a,l)=>a+l.length,0):0;
   const mt=H*(mc(1)+mc(-1)),lifts=H*(K[1].length+K[-1].length);
   $('t3d').textContent=ns+' source'+(ns>1?'s':'')+' × '+v+' convoyeur'+(v>1?'s':'')+' = '+N+' voie'+(N>1?'s':'')+', '+H+' hall'+(H>1?'s':'')+', '+F+' étage'+(F>1?'s':'');
-  $('cards3d').innerHTML=tile(N*H+N,'répartiteurs programmables ('+N*H+' de hall, '+N+' de fin)')+tile(N+mt,'mergers ('+N+" d'entrée, "+mt+' dans les arbres)')+tile(ns+N,'conteneurs industriels ('+ns+" d'entrée, "+N+' de boucle)')+tile(lifts,'ascenseurs')+tile(fmt(N*lane)+' /min','entrée max, Mk'+ml)+tile(fmt(2*H*hall)+' /min','capacité des halls, Mk'+mh);
+  $('cards3d').innerHTML=tile(N*H+N,'répartiteurs programmables ('+N*H+' de hall, '+N+' de fin)')+tile(N+mt,'mergers ('+N+" d'entrée, "+mt+' dans les arbres)')+tile(ns-nsep+N,'conteneurs industriels ('+(ns-nsep)+" d'entrée, "+N+' de boucle)')+(nsep?tile(2*nsep,"conteneurs simples d'entrée ("+nsep+' source'+(nsep>1?'s':'')+' à voies séparées)'):'')+tile(lifts,'ascenseurs')+tile(fmt(N*lane)+' /min','entrée max, Mk'+ml)+tile(fmt(2*H*hall)+' /min','capacité des halls, Mk'+mh);
   if(!N){$('tree').textContent='';$('bars3d').innerHTML='';return;}
   const desc=T=>T.levels.length?T.levels.map(l=>l.map(n=>n.ch.length).join('+')).join(' → '):'aucun merger';
   const share=k=>{let t=0;[1,-1].forEach(s=>{const i=K[s].indexOf(k);if(i>=0)t+=TS[s].shares[i]*hall;});return t;};

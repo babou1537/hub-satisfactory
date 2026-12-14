@@ -35,10 +35,15 @@ Page web autonome (un seul `index.html`, sans build) pour gérer le HUB de stock
 - 3 onglets, choisis par le hash de l'URL : `#repartiteurs`, `#hub`, `#flux`.
   - **Gestion répartiteurs** : liste des sources (ordre = ordre des voies), voies par étage, niveaux des voies et des tapis de hall. Vue 3D générée (étages, boucles, tampons, arbres de mergers, halls), compteurs de pièces, part de chaque source.
   - **Gestion HUB** : conteneurs de chaque hall (un item par conteneur, nommés lettre du hall + numéro : A1, A2… B1…), charge du hall, recherche « Où est stocké… », bouton pour copier les filtres d'un hall et ceux du répartiteur de fin, items reçus sans conteneur à placer.
-  - **Gestion flux** : saisie rapide en phrase (« Plaque de fer 30/min dans Camions ») ou par formulaire. Tableau de bord : charge des voies (repère à 90 %) et des halls. Tableau des flux modifiable.
+  - **Gestion flux** : saisie rapide en phrase (« Plaque de fer 30/min dans Camions », « … dans Camions 2 » pour la voie 2 d'une source à 2 conteneurs ; sans voie, la moins chargée) ou par formulaire. Tableau de bord : charge des entrées (repère à 90 %) et des halls. Tableau des flux modifiable.
+- **Sélecteur d'items** (`#picker`) sur les champs `data-pick` (conteneurs, « Où est stocké… », item du formulaire de flux) : rubriques du jeu à gauche, grille d'icônes, conteneur où l'item est déjà placé. S'ouvre au clic ou à la frappe (pas au focus, pour ne pas se rouvrir après un rendu) ; la saisie filtre, Entrée prend le premier résultat, Échap ferme. Choisir remplit le champ et déclenche `input` + `change`. La saisie rapide en phrase garde la `datalist`.
+- **Entrée d'une source** (avec 2 convoyeurs, `sources[].sep`) :
+  - conteneur industriel (par défaut) : les 2 voies se partagent les items, une seule entrée de capacité 2 × voie ;
+  - 2 petits conteneurs (`sep`) : chaque voie est une entrée indépendante de capacité 1 × voie, et chaque flux est rattaché à une voie (`flux[].lane`). Passer une source en `sep` répartit ses flux sur la voie la moins chargée.
+  - Les « entrées » (`inlets()`) servent aux charges, aux listes de sources des flux et au tableau de bord.
 - Règles de calcul :
-  - Capacité d'un hall = 2 × débit du tapis de hall.
-  - Capacité d'une voie = débit du niveau des voies.
+  - Capacité d'un hall = 2 × débit du tapis de hall. En mode 1 sortie (`v = 2`, `o = 1`), chaque tapis est compté à part (voie 1 → gauche, voie 2 → droit) : un flux de source à conteneur industriel compte pour moitié de chaque côté, un flux de source `sep` entièrement du côté de sa voie.
+  - Capacité d'une entrée = `v` × débit d'une voie (conteneur industriel) ou 1 × (voie d'une source `sep`).
   - Un item présent dans deux halls compte pour le premier dans l'ordre des voies.
   - Les noms d'items sont comparés sans casse ni accents (`norm`).
 
@@ -50,12 +55,12 @@ Page web autonome (un seul `index.html`, sans build) pour gérer le HUB de stock
     "version": 2,
     "savedAt": "ISO",
     "config": { "p": 3, "ml": 4, "mh": 4, "v": 2, "o": 1 },
-    "sources": [{ "id": "…", "nom": "Camions" }],
+    "sources": [{ "id": "…", "nom": "Camions", "sep": false }],
     "halls": [{ "id": "…", "items": ["Vis", "", "…"] }],
-    "flux": [{ "id": "…", "item": "Plaque de fer", "debit": 30, "source": "<id de source>" }]
+    "flux": [{ "id": "…", "item": "Plaque de fer", "debit": 30, "source": "<id de source>", "lane": 0 }]
   }
   ```
-  `p` = sources côte à côte ; `o` = sorties utilisées par répartiteur (1 ou 2) ; `ml` / `mh` = niveaux Mk des voies et des tapis de hall ; `v` = convoyeurs (voies) par source. La charge d'une source se compare à `v` × débit d'une voie. Les lettres des halls viennent de leur position dans la liste.
+  `p` = sources côte à côte ; `o` = sorties utilisées par répartiteur (1 ou 2) ; `ml` / `mh` = niveaux Mk des voies et des tapis de hall ; `v` = convoyeurs (voies) par source ; `sep` = source à 2 petits conteneurs (voies indépendantes) ; `lane` = voie du flux (0 ou 1), utilisée seulement si sa source est `sep`. Les lettres des halls viennent de leur position dans la liste.
 - **Partage en direct** (si `FB` est renseigné en haut du script) : Firebase Realtime Database, SDK compat chargé à la demande depuis gstatic. Tout l'état est stocké sous `hubs/<salle>` sous la forme `{ data: "<JSON de S>", savedAt, by }` (en chaîne, pour éviter que Firebase transforme les tableaux). La salle est un code de 16 caractères, porté par le lien `?salle=…` puis gardé dans `localStorage` (`hubSatisfactory.salle`). C'est la seule protection : qui a le lien peut modifier.
   - Chaque `save()` pousse l'état (300 ms d'attente) ; les mises à jour des autres sont appliquées tout de suite, sauf si on est en train de saisir dans un champ rendu (`data-k`) : elles attendent la sortie du champ, ou sont prises comme base de la prochaine `act()`.
   - À la connexion : base vide, ou état local plus récent → on pousse le local ; sinon on prend la base.
@@ -68,7 +73,7 @@ Page web autonome (un seul `index.html`, sans build) pour gérer le HUB de stock
 - Une modification passe par `act()` / `refresh()` : sauvegarde, puis nouveau rendu, en gardant le focus.
 - Clair et sombre via `light-dark()`. Accent orange `#fa9549`. Polices Barlow et Barlow Condensed.
 - Garder un seul fichier, sans étape de build, pour que GitHub Pages le serve tel quel.
-- Les items (`ITEMS`, 151) viennent de `Items Catalog.csv` : nom français du jeu, catégorie (`CATS`) et icône de satisfactory-calculator.com (`ICON` + nom + `_256.png`). Les anciens noms approximatifs sont convertis par `RENAME` (dans `canon()`, appliqué aussi par `sanitize()`).
+- Les items (`ITEMS`, 151) viennent de `Items Catalog.csv` : nom français du jeu, catégorie (`CATS`) et icône (`icons/<nom>.png`, 64 px, copiées une fois depuis satisfactory-calculator.com qui bloque l'affichage direct de ses images sur un autre site). Les anciens noms approximatifs sont convertis par `RENAME` (dans `canon()`, appliqué aussi par `sanitize()`).
 
 ## Idées pour la suite
 - Lier les flux à des usines ou à des trajets de véhicules.
