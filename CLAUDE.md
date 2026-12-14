@@ -34,7 +34,7 @@ Page web autonome (un seul `index.html`, sans build) pour gérer le HUB de stock
 - three.js r128 (cdnjs) et OrbitControls (jsdelivr) pour la 3D. Si three.js ne charge pas, le reste de la page marche.
 - 3 onglets, choisis par le hash de l'URL : `#repartiteurs`, `#hub`, `#flux`.
   - **Gestion répartiteurs** : liste des sources (ordre = ordre des voies), voies par étage, niveaux des voies et des tapis de hall. Vue 3D générée (étages, boucles, tampons, arbres de mergers, halls), compteurs de pièces, part de chaque source.
-  - **Gestion HUB** : conteneurs de chaque hall (un item par conteneur), charge du hall, recherche « Où est stocké… », bouton pour copier les filtres d'un hall et ceux du répartiteur de fin, items reçus sans conteneur à placer.
+  - **Gestion HUB** : conteneurs de chaque hall (un item par conteneur, nommés lettre du hall + numéro : A1, A2… B1…), charge du hall, recherche « Où est stocké… », bouton pour copier les filtres d'un hall et ceux du répartiteur de fin, items reçus sans conteneur à placer.
   - **Gestion flux** : saisie rapide en phrase (« Plaque de fer 30/min dans Camions ») ou par formulaire. Tableau de bord : charge des voies (repère à 90 %) et des halls. Tableau des flux modifiable.
 - Règles de calcul :
   - Capacité d'un hall = 2 × débit du tapis de hall.
@@ -56,14 +56,19 @@ Page web autonome (un seul `index.html`, sans build) pour gérer le HUB de stock
   }
   ```
   `p` = sources côte à côte ; `o` = sorties utilisées par répartiteur (1 ou 2) ; `ml` / `mh` = niveaux Mk des voies et des tapis de hall ; `v` = convoyeurs (voies) par source. La charge d'une source se compare à `v` × débit d'une voie. Les lettres des halls viennent de leur position dans la liste.
-- Partage : **Exporter** ou **Copier le JSON**, puis commit de `hub-data.json` à côté de `index.html`. Au chargement, la page lit `hub-data.json` : elle l'applique si le navigateur n'a rien, sinon elle propose de le charger. Pas de fusion : le dernier qui enregistre écrase l'autre.
+- **Partage en direct** (si `FB` est renseigné en haut du script) : Firebase Realtime Database, SDK compat chargé à la demande depuis gstatic. Tout l'état est stocké sous `hubs/<salle>` sous la forme `{ data: "<JSON de S>", savedAt, by }` (en chaîne, pour éviter que Firebase transforme les tableaux). La salle est un code de 16 caractères, porté par le lien `?salle=…` puis gardé dans `localStorage` (`hubSatisfactory.salle`). C'est la seule protection : qui a le lien peut modifier.
+  - Chaque `save()` pousse l'état (300 ms d'attente) ; les mises à jour des autres sont appliquées tout de suite, sauf si on est en train de saisir dans un champ rendu (`data-k`) : elles attendent la sortie du champ, ou sont prises comme base de la prochaine `act()`.
+  - À la connexion : base vide, ou état local plus récent → on pousse le local ; sinon on prend la base.
+  - Pas de fusion : le dernier qui modifie écrase l'autre.
+  - Règles Firebase conseillées : lecture et écriture refusées à la racine, autorisées sur `hubs/$salle` si `$salle.length >= 12` et `data` est une chaîne de moins de 1 Mo.
+- Partage hors ligne : **Exporter** ou **Copier le JSON**, puis commit de `hub-data.json` à côté de `index.html`. Sans partage en direct, la page lit `hub-data.json` au chargement : elle l'applique si le navigateur n'a rien, sinon elle propose de le charger.
 
 ## Conventions
 - Toute valeur saisie passe par `esc()` avant d'entrer dans du HTML.
 - Une modification passe par `act()` / `refresh()` : sauvegarde, puis nouveau rendu, en gardant le focus.
 - Clair et sombre via `light-dark()`. Accent orange `#fa9549`. Polices Barlow et Barlow Condensed.
 - Garder un seul fichier, sans étape de build, pour que GitHub Pages le serve tel quel.
-- Les noms d'items proposés (`ITEMS`) sont une traduction approximative : à corriger avec les vrais noms du jeu en français.
+- Les items (`ITEMS`, 151) viennent de `Items Catalog.csv` : nom français du jeu, catégorie (`CATS`) et icône de satisfactory-calculator.com (`ICON` + nom + `_256.png`). Les anciens noms approximatifs sont convertis par `RENAME` (dans `canon()`, appliqué aussi par `sanitize()`).
 
 ## Idées pour la suite
 - Lier les flux à des usines ou à des trajets de véhicules.

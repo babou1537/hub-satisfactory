@@ -33,7 +33,8 @@ header{background:var(--acc);color:#1d1f22}
 .hd p{margin:2px 0 0;font-size:15px}
 .data{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .data button{background:#fff3e8;border-color:#e07e33;color:#1d1f22}
-#saved{font-size:13px}
+#saved,#livest{font-size:13px}
+#livest:not(:empty){font-weight:600;padding:2px 8px;border-radius:4px;background:#fff3e8}
 nav{max-width:1240px;margin:0 auto;padding:14px 16px 0;display:flex;gap:4px;overflow-x:auto}
 nav a{flex:none;color:#1d1f22;text-decoration:none;font:700 19px "Barlow Condensed",sans-serif;padding:10px 18px;border-radius:8px 8px 0 0}
 nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
@@ -45,6 +46,8 @@ nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
 <div><h1>HUB central</h1><p>Répartiteurs, halls et flux de ton HUB Satisfactory.</p></div>
 <div class="data">
 <span id="saved"></span>
+<span id="livest"></span>
+<button id="live" hidden>Activer le partage en direct</button>
 <button id="exp">Exporter</button>
 <button id="cpy">Copier le JSON</button>
 <button id="impb">Importer</button>
@@ -155,7 +158,10 @@ section h2{font-size:clamp(28px,3.6vw,38px);margin-bottom:6px}
 .hall .hh input{width:84px}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin-top:12px}
 .slot{border:1px solid var(--line);border-radius:8px;padding:8px;display:grid;gap:4px;background:var(--bg)}
-.slot .sl{font:700 16px "Barlow Condensed",sans-serif;color:var(--mut)}
+.slot .sl{font:700 16px "Barlow Condensed",sans-serif;color:var(--mut);display:flex;align-items:center;gap:6px;min-height:24px}
+.slot .cat{font:400 12px Barlow,sans-serif;margin-inline-start:auto;text-align:end;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+img.ic{width:24px;height:24px;object-fit:contain;vertical-align:middle;margin-inline-end:6px;flex:none}
+.slot img.ic{margin:0}
 .slot .sf{font-size:13px;color:var(--mut)}
 .slot.ok{border-color:var(--ok)}.slot.ok .sf{color:var(--ok)}
 .slot.dup{border-color:var(--bad)}.slot.dup .sf{color:var(--bad)}
@@ -222,8 +228,79 @@ td input[type=number]{max-width:120px}
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script>
 {
+// Partage en direct (Firebase Realtime Database). Laisser à null pour rester en local.
+// Sinon, coller la config web du projet Firebase : {apiKey:'…',authDomain:'…',databaseURL:'https://….firebasedatabase.app',projectId:'…'}
+const FB={
+  apiKey:"AIzaSyD-PBjwOQGxg44n_djjpF5Aiq2ihLqf2uY",
+  authDomain:"hub-satisfactory.firebaseapp.com",
+  databaseURL:"https://hub-satisfactory-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId:"hub-satisfactory",
+  storageBucket:"hub-satisfactory.firebasestorage.app",
+  messagingSenderId:"708930735273",
+  appId:"1:708930735273:web:9af56d034501b6bbe06db8"
+};
 const SP={3:270,4:480,5:780,6:1200};
-const ITEMS=["Minerai de fer","Minerai de cuivre","Calcaire","Charbon","Minerai de caterium","Quartz brut","Soufre","Bauxite","Uranium","Lingot de fer","Lingot de cuivre","Lingot de caterium","Lingot d'acier","Lingot d'aluminium","Plaque de fer","Tige de fer","Vis","Fil","Câble","Tôle de cuivre","Béton","Cristal de quartz","Silice","Charbon compacté","Plaque de fer renforcée","Rotor","Stator","Moteur","Cadre modulaire","Cadre modulaire lourd","Poutre en acier","Tuyau en acier","Poutre industrielle encastrée","Plastique","Caoutchouc","Résine polymère","Coke de pétrole","Circuit imprimé","Ordinateur","Oscillateur à cristal","Feuille d'aluminium","Boîtier en aluminium","Batterie","Bidon vide","Carburant emballé","Biomasse","Bois","Feuilles"];
+const CATS=["Minerais","Lingots","Minéraux","Extraterrestres","Liquides","Gaz","Pièces standard","Pièces industrielles","Électronique","Communications","Technologie quantique","Conteneurs","Carburants","Consommé","Munitions","Nucléaire","Déchets","Spécial"];
+const ITEMS=[
+["Calcaire",0,"Stone"],["Minerai de fer",0,"IconDesc_iron_new"],["Minerai de cuivre",0,"IconDesc_copper_new"],
+["Minerai de caterium",0,"IconDesc_CateriumOre"],["Charbon",0,"IconDesc_CoalOre"],["Quartz brut",0,"IconDesc_QuartzCrystal"],["Soufre",0,"Sulfur"],
+["Bauxite",0,"IconDesc_Bauxite"],["É.M.E.",0,"SAMOre"],["Uranium",0,"IconDesc_UraniumOre"],["Lingot de fer",1,"IconDesc_IronIngot"],
+["Lingot de cuivre",1,"IconDesc_CopperIngot"],["Lingot de caterium",1,"IconDesc_CateriumIngot"],["Lingot d'acier",1,"IconDesc_SteelIngot"],
+["Lingot d'aluminium",1,"IconDesc_AluminiumIngot"],["Lingot de ficsite",1,"IconDesc_FicsiteIngot"],["Béton",2,"IconDesc_Concrete"],
+["Cristal de quartz",2,"IconDesc_QuartzResource"],["Silice",2,"IconDesc_Silica"],["Poudre de cuivre",2,"IconDesc_CopperDust"],
+["Résine polymère",2,"IconDesc_PolymerResin"],["Coke de pétrole",2,"IconDesc_PetroleumCoke"],["Rebuts d'aluminium",2,"IconDesc_AluminiumScrap"],
+["Protéine extraterrestre",3,"IconDesc_AlienProtein"],["Capsule ADN extraterrestre",3,"IconDesc_AlienDNA"],["Eau",4,"LiquidWater_Pipe"],
+["Pétrole brut",4,"LiquidOil_Pipe"],["Résidus de pétrole lourd",4,"IconDesc_LiquidHeavyOilResidue_Pipe"],["Carburant",4,"IconDesc_LiquidFuel_Pipe"],
+["Biocarburant liquide",4,"IconDesc_LiquidBiofuel_Pipe"],["Turbocarburant",4,"IconDesc_LiquidTurboFuel_Pipe"],
+["Solution d'alumine",4,"LiquidAlumina_Pipe"],["Acide sulfurique",4,"IconDesc_LiquidSulfuricAcid_Pipe"],["Acide nitrique",4,"IconDesc_NitricAcid"],
+["Silice dissoute",4,"IconDesc_DissolvedSilica"],["Azote",5,"IconDesc_NitrogenGas"],["Carburant de fusée",5,"IconDesc_RocketFuelPipe"],
+["Carburant ionisé",5,"IconDesc_IonizedFuel"],["Résidus de matière noire",5,"IconDesc_DarkEnergy"],
+["Matière photonique agitée",5,"IconDesc_QuantumEnergy"],["Barre de fer",6,"IconDesc_IronRods"],["Vis",6,"IconDesc_IronScrews"],
+["Plaque de fer",6,"IconDesc_IronPlates"],["Plaque de fer renforcée",6,"IconDesc_ReinforcedIronPlates"],["Tôle de cuivre",6,"IconDesc_CopperSheet"],
+["Tôle d'aluminium",6,"IconDesc_AluminiumSheet"],["Boîtiers en aluminium",6,"IconDesc_AluminiumCasing"],["Tuyau en acier",6,"IconDesc_SteelPipe"],
+["Poutre en acier",6,"IconDesc_SteelBeam"],["Poutre en béton armé",6,"IconDesc_EncasedSteelBeam"],["Cadre modulaire",6,"IconDesc_ModularFrame"],
+["Cadre modulaire lourd",6,"IconDesc_ModularFrameHeavy"],["Cadre modulaire fusionné",6,"IconDesc_FusedModularFrame"],
+["Trigon en ficsite",6,"IconDesc_FicsiteMesh"],["Tissu",6,"IconDesc_Fabric"],["Plastique",6,"IconDesc_Plastic"],["Caoutchouc",6,"IconDesc_Rubber"],
+["Rotor",7,"IconDesc_Rotor"],["Stator",7,"IconDesc_Stator"],["Batterie",7,"IconDesc_Battery"],["Moteur",7,"IconDesc_Engine"],
+["Dissipateur de chaleur",7,"IconDesc_Heatsink"],["Système de refroidissement",7,"IconDesc_CoolingSystem"],["Turbomoteur",7,"IconDesc_TurboMotor"],
+["Fil électrique",8,"IconDesc_Wire"],["Câble",8,"IconDesc_Cables"],["Filactif",8,"IconDesc_Quickwire"],["Circuit imprimé",8,"IconDesc_CircuitBoard"],
+["Contrôleur d'I.A.",8,"IconDesc_AILimiter"],["Connecteur haute vitesse",8,"IconDesc_HighSpeedConnector"],
+["É.M.E. réanimée",8,"IconDesc_ReanimatedSam"],["Fluctuateur d'É.M.E.",8,"IconDesc_SamFluctuator"],["Ordinateur",9,"IconDesc_Computer"],
+["Superordinateur",9,"IconDesc_QuantumComputer"],["Unité de contrôle radio",9,"IconDesc_RadioControlUnit"],
+["Oscillateur à cristal",9,"IconDesc_CrystalOscillator"],["Oscillateur de superposition",9,"IconDesc_SuperPositionOscillator"],
+["Diamants",10,"IconDesc_Diamonds"],["Cristal temporel",10,"IconDesc_ExoticMatter"],["Cristal de matière noire",10,"IconDesc_TimeCrystal"],
+["Cellule de singularité",10,"IconDesc_SingularityCell"],["Processeur neuro-quantique",10,"IconDesc_TemporalProcessor"],
+["Matrice de charge extraterrestre",10,"IconDesc_AlienPowerMatrix"],["Bidon vide",11,"IconDesc_EmptyCannister"],
+["Réservoir vide",11,"IconDesc_PressureTank"],["Cube de conversion de pression",11,"IconDesc_ConversionCube"],
+["Eau conditionnée",11,"IconDesc_PackagedWater"],["Solution d'aluminium conditionnée",11,"IconDesc_PackagedAluminaSolution"],
+["Acide sulfurique conditionné",11,"IconDesc_PckagedSulphuricAcid"],["Acide nitrique conditionné",11,"IconDesc_PackagedNitricAcid"],
+["Azote gazeux conditionné",11,"IconDesc_PackagedNitrogen"],["Feuilles",12,"IconDesc_Leaves"],["Mycélium",12,"IconDesc_Mycelia"],
+["Pétales de fleurs",12,"FlowerPetals_Final"],["Bois",12,"IconDesc_Wood"],["Biomasse",12,"IconDesc_Biomass_Final"],
+["Charbon compacté",12,"IconDesc_CompactedCoal"],["Pétrole conditionné",12,"Oil"],["Résidus de pétrole lourd conditionnés",12,"OilResidue"],
+["Biocarburant solide",12,"IconDesc_SolidBiofuel"],["Carburant conditionné",12,"IconDesc_Fuel"],
+["Biocarburant liquide conditionné",12,"IconDesc_LiquidBiofuel"],["Turbocarburant conditionné",12,"IconDesc_TurboFuel"],
+["Carburant de fusée conditionné",12,"IconDesc_PackagedRocketFuel"],["Carburant ionisé conditionné",12,"IconDesc_IonizedRocketFuel"],
+["Barre de combustible d'Uranium",12,"IconDesc_NuclearFuelRod"],["Barre de plutonium",12,"IconDesc_PlutoniumFuelRod"],
+["Poudre noire",13,"IconDesc_Gunpowder"],["Poudre sans fumée",13,"IconDesc_GunpowderMk2"],["Filtre à gaz",13,"IconDesc_GasMaskFilter"],
+["Cartouche de peinture",13,"IconDesc_ColorCartridge"],["Balise",13,"IconDesc_Beacon"],["Filtre à infusion d'iode",13,"IconDesc_HazmatFilter"],
+["Barre d'armature en fer",14,"IconDesc_Rebar"],["Barre d'armature paralysante",14,"IconDesc_StunRebar"],
+["Barre d'armature à fragmentation",14,"IconDesc_ScatterRebar"],["Barre d'armature explosive",14,"IconDesc_ExpRebar"],
+["Munitions de fusil",14,"IconDesc_Rifle"],["Munitions de fusil à têtes chercheuses",14,"IconDesc_HomingRifle"],
+["Munitions de fusil turbo",14,"IconDesc_TurboRifle"],["Nobélisque",14,"IconDesc_Explosive"],["Nobélisque à gaz",14,"IconDesc_Gas"],
+["Nobélisque à impulsion",14,"IconDesc_Shock"],["Nobélisque à fragmentation",14,"IconDesc_Cluster"],["Nobélisque nucléaire",14,"IconDesc_Nuke"],
+["Tige de contrôle électromagnétique",15,"IconDesc_ElectromagneticControlRod"],["Cellule d'uranium compactée",15,"IconDesc_NuclearCell"],
+["Uranium non fissile",15,"IconDesc_NonFissileUranium"],["Granulés de plutonium",15,"IconDesc_PlutoniumPellet"],
+["Cellule de plutonium encastré",15,"IconDesc_EncasedPlutoniumCell"],["Ficsonium",15,"IconDesc_FicsoniumCell"],
+["Barre de ficsonium",15,"IconDesc_FicsoniumFuelRod"],["Déchets d'uranium",16,"IconDesc_NuclearWaste"],
+["Déchets de plutonium",16,"IconDesc_PlutoniumWaste"],["Électrolimace bleue",17,"PowerSlugGreen"],["Électrolimace jaune",17,"PowerSlugYellow"],
+["Électrolimace violette",17,"PowerSlugPurple"],["Éclat de charge",17,"PowerShard"],["Bon FICSIT",17,"IconDesc_Ficsit_Coupon"],
+["Placage intelligent",17,"IconDesc_SpelevatorPart_1"],["Structure polyvalente",17,"IconDesc_SpelevatorPart_2"],
+["Câblage automatisé",17,"SpelevatorPart_3"],["Moteur modulaire",17,"IconDesc_SpelevatorPart_4"],
+["Unité de contrôle adaptative",17,"IconDesc_SpelevatorPart_5"],["Système de Directeur d'Assemblage",17,"IconDesc_AssemblyDirectorSystem"],
+["Générateur de champ magnétique",17,"IconDesc_MagneticFieldGenerator"],["Fusée à propulsion thermique",17,"IconDesc_ThermalPropulsionRocket"],
+["Pâte nucléaire",17,"IconDesc_NuclearPasta"],["Sculptrice biochimique",17,"IconDesc_BiochemicalSculptor"],
+["Moteur à distorsion balistique",17,"IconDesc_BallisticWarpDrive"],["Serveur d'expansion d'I.A.",17,"IconDesc_AIExpension"]
+].map(([nom,c,ic])=>({nom,cat:CATS[c],ic}));
 const KEY='hubSatisfactory.v1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -231,27 +308,37 @@ const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''
 const fmt=v=>(Math.round(v*10)/10).toLocaleString('fr-FR');
 const uid=()=>Math.random().toString(36).slice(2,10);
 const letter=i=>String.fromCharCode(65+i);
-const canon=s=>{const k=norm(s);return ITEMS.find(x=>norm(x)===k)||String(s).trim();};
+const BY=new Map(ITEMS.map(x=>[norm(x.nom),x]));
+// Anciens noms approximatifs, pour les données déjà enregistrées.
+const RENAME={"tige de fer":"Barre de fer","fil":"Fil électrique","poutre industrielle encastree":"Poutre en béton armé","feuille d'aluminium":"Tôle d'aluminium","boitier en aluminium":"Boîtiers en aluminium","carburant emballe":"Carburant conditionné"};
+const canon=s=>{const k=norm(s);if(RENAME[k])return RENAME[k];const x=BY.get(k);return x?x.nom:String(s).trim();};
+const ICON='https://static.satisfactory-calculator.com/img/gameStable1.0/';
+const ico=n=>{const x=BY.get(norm(n));return x&&x.ic?'<img class="ic" src="'+ICON+x.ic+'_256.png" alt="" width="24" height="24" loading="lazy">':'';};
+const slotName=(hi,ci)=>letter(hi)+(ci+1);
 const defaults=()=>({version:2,savedAt:'',config:{p:3,ml:4,mh:4,v:2,o:1},sources:['Convoyeurs','Camions','Train'].map(n=>({id:uid(),nom:n})),halls:[6,6,8,8,8,8].map(c=>({id:uid(),items:Array(c).fill('')})),flux:[]});
 const sanitize=d=>{
   if(!d||!Array.isArray(d.sources)||!Array.isArray(d.halls))return null;
   const cl=(v,a,b,df)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,Math.round(v))):df;};
   const str=(v,n)=>String(v??'').slice(0,n);
-  const halls=d.halls.slice(0,10).map(h=>({id:str(h&&h.id,20)||uid(),items:(Array.isArray(h&&h.items)?h.items:[]).slice(0,16).map(x=>str(x,60))}));
+  const halls=d.halls.slice(0,10).map(h=>({id:str(h&&h.id,20)||uid(),items:(Array.isArray(h&&h.items)?h.items:[]).slice(0,16).map(x=>{x=str(x,60);return x.trim()?canon(x):'';})}));
   halls.forEach(h=>{if(!h.items.length)h.items=[''];});
   const old=!(d.version>=2);
   return{version:2,savedAt:str(d.savedAt,40),config:{p:old?3:cl(d.config&&d.config.p,1,6,3),o:cl(d.config&&d.config.o,1,2,1),ml:cl(d.config&&d.config.ml,3,6,5),mh:cl(d.config&&d.config.mh,3,6,4),v:cl(d.config&&d.config.v,1,2,2)},
     sources:d.sources.slice(0,18).map(s=>({id:str(s&&s.id,20)||uid(),nom:str(s&&s.nom,40)})),
     halls:halls.length?halls:defaults().halls,
-    flux:(Array.isArray(d.flux)?d.flux:[]).slice(0,600).map(f=>({id:str(f&&f.id,20)||uid(),item:str(f&&f.item,60),debit:Math.max(0,Number(f&&f.debit)||0),source:str(f&&f.source,20)}))};
+    flux:(Array.isArray(d.flux)?d.flux:[]).slice(0,600).map(f=>({id:str(f&&f.id,20)||uid(),item:canon(str(f&&f.item,60)),debit:Math.max(0,Number(f&&f.debit)||0),source:str(f&&f.source,20)}))};
 };
 let S=null,hadLocal=false;
 try{S=sanitize(JSON.parse(localStorage.getItem(KEY)));hadLocal=!!S;}catch(e){}
 if(!S)S=defaults();
+const ME=uid()+uid();
+let ref=null,pending=null,pushT=0;
+const hm=()=>new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 const save=()=>{
   S.savedAt=new Date().toISOString();
-  try{localStorage.setItem(KEY,JSON.stringify(S));$('saved').textContent='Enregistré à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});}
-  catch(e){$('saved').textContent='Pas de sauvegarde dans ce navigateur : pense à exporter';}
+  try{localStorage.setItem(KEY,JSON.stringify(S));$('saved').textContent='Enregistré à '+hm();}
+  catch(e){$('saved').textContent=ref?'':'Pas de sauvegarde dans ce navigateur : pense à exporter';}
+  if(ref){clearTimeout(pushT);pushT=setTimeout(()=>{ref.set({data:JSON.stringify(S),savedAt:S.savedAt,by:ME}).catch(e=>say('La base a refusé l\'enregistrement : '+esc(e.message)));},300);}
 };
 const lanes=()=>S.sources.flatMap((s,si)=>Array.from({length:S.config.v},(_,j)=>({si,j,nom:(s.nom||'Source '+(si+1))+(S.config.v>1?' · '+(j+1):'')})));
 const maxSrc=()=>Math.floor(18/S.config.v);
@@ -272,13 +359,13 @@ const barRow=(name,val,cap,mark)=>{
   const pct=cap?val/cap*100:0,cls=pct>100?'x':pct>(mark||100)?'w':'';
   return '<div class="br"><span>'+esc(name)+'</span><div class="tr"><i class="'+cls+'" style="width:'+Math.min(pct,100)+'%"></i>'+(mark?'<s style="left:'+mark+'%"></s>':'')+'</div><span class="v">'+fmt(val)+' / '+fmt(cap)+' · '+Math.round(pct)+' %</span></div>';
 };
-const where=(D,k)=>{const l=D.loc.get(k);return l?l.map(p=>'Hall '+letter(p.hi)+' · C'+(p.ci+1)).join(', '):'';};
+const where=(D,k)=>{const l=D.loc.get(k);return l?l.map(p=>slotName(p.hi,p.ci)).join(', '):'';};
 
 const renderList=()=>{
-  const used=new Set(ITEMS.map(norm)),extra=[];
+  const used=new Set(BY.keys()),extra=[];
   S.halls.forEach(h=>h.items.forEach(it=>{const k=norm(it);if(k&&!used.has(k)){used.add(k);extra.push(it);}}));
   S.flux.forEach(f=>{const k=norm(f.item);if(k&&!used.has(k)){used.add(k);extra.push(f.item);}});
-  $('items').innerHTML=[...ITEMS,...extra].map(x=>'<option value="'+esc(x)+'"></option>').join('');
+  $('items').innerHTML=ITEMS.map(x=>'<option value="'+esc(x.nom)+'" label="'+esc(x.cat)+'"></option>').join('')+extra.map(x=>'<option value="'+esc(x)+'" label="Hors catalogue"></option>').join('');
 };
 
 const renderSources=()=>{
@@ -304,8 +391,8 @@ const renderHub=()=>{
       +barRow('Charge',load,cap)
       +'<div class="slots">'+h.items.map((it,ci)=>{
         const k=norm(it),dup=k&&D.loc.get(k).length>1,f=k?D.fx.get(k):null,hit=q&&k&&k.includes(q);
-        const cls=!k?'':dup?'dup':f?'ok':'nf',info=!k?'Libre':dup?'En double : '+where(D,k):f?fmt(f.total)+' /min':'Aucun flux';
-        return '<div class="slot '+cls+(hit?' hit':'')+'"><span class="sl">C'+(ci+1)+'</span><input list="items" data-a="slot" data-id="'+id+'" data-i="'+ci+'" data-k="s-'+id+'-'+ci+'" value="'+esc(it)+'" placeholder="Libre" aria-label="Hall '+letter(hi)+' conteneur '+(ci+1)+'" autocomplete="off"><span class="sf">'+esc(info)+'</span></div>';
+        const cls=!k?'':dup?'dup':f?'ok':'nf',info=!k?'Libre':dup?'En double : '+where(D,k):f?fmt(f.total)+' /min':'Aucun flux',x=BY.get(k),nm=slotName(hi,ci);
+        return '<div class="slot '+cls+(hit?' hit':'')+'"><span class="sl">'+nm+ico(it)+(x?'<span class="cat">'+esc(x.cat)+'</span>':'')+'</span><input list="items" data-a="slot" data-id="'+id+'" data-i="'+ci+'" data-k="s-'+id+'-'+ci+'" value="'+esc(it)+'" placeholder="Libre" aria-label="Conteneur '+nm+'" autocomplete="off"><span class="sf">'+esc(info)+'</span></div>';
       }).join('')+'</div>'
       +'<div class="filt"><span>Filtre gauche et droite de ses répartiteurs : '+list.length+' item(s)</span><button data-a="copy" data-copy="'+esc(list.join('\n'))+'">Copier la liste</button></div></article>';
   }).join('');
@@ -314,7 +401,7 @@ const renderHub=()=>{
   $('endCopy').textContent='Copier le filtre du répartiteur de fin ('+all.length+' items)';
   $('found').textContent=q?(D.loc.has(q)?$('find').value.trim()+' : '+where(D,q):[...D.loc.keys()].filter(k=>k.includes(q)).map(k=>{const it=S.halls[D.loc.get(k)[0].hi].items[D.loc.get(k)[0].ci];return it+' : '+where(D,k);}).join(' · ')||'Aucun conteneur pour cet item.'):'';
   const free=S.halls.map((h,hi)=>({hi,id:h.id,n:h.items.filter(x=>!norm(x)).length})).filter(x=>x.n);
-  $('unplaced').innerHTML=unplaced.length?unplaced.map(([k,o])=>'<div class="up"><span><b>'+esc(o.nom)+'</b> · '+fmt(o.total)+' /min</span><select data-a="place" data-item="'+esc(o.nom)+'" aria-label="Placer '+esc(o.nom)+'"><option value="">Placer dans…</option>'+free.map(f=>'<option value="'+esc(f.id)+'">Hall '+letter(f.hi)+' ('+f.n+' libre'+(f.n>1?'s':'')+')</option>').join('')+'</select></div>').join(''):'<p class="hint" style="margin:0">Tous les items reçus ont un conteneur.</p>';
+  $('unplaced').innerHTML=unplaced.length?unplaced.map(([k,o])=>'<div class="up"><span>'+ico(o.nom)+'<b>'+esc(o.nom)+'</b> · '+fmt(o.total)+' /min</span><select data-a="place" data-item="'+esc(o.nom)+'" aria-label="Placer '+esc(o.nom)+'"><option value="">Placer dans…</option>'+free.map(f=>'<option value="'+esc(f.id)+'">Hall '+letter(f.hi)+' ('+f.n+' libre'+(f.n>1?'s':'')+')</option>').join('')+'</select></div>').join(''):'<p class="hint" style="margin:0">Tous les items reçus ont un conteneur.</p>';
 };
 
 const renderFlux=()=>{
@@ -330,15 +417,17 @@ const renderFlux=()=>{
   const rows=[...S.flux].sort((a,b)=>((ord.has(a.source)?ord.get(a.source):99)-(ord.has(b.source)?ord.get(b.source):99))||a.item.localeCompare(b.item,'fr'));
   $('fluxTable').innerHTML=rows.length?'<div class="scroll"><table class="stack"><thead><tr><th>Item</th><th>Débit /min</th><th>Source</th><th>Stocké dans</th><th></th></tr></thead><tbody>'+rows.map(f=>{
     const k=norm(f.item),w=where(D,k),id=esc(f.id),known=ord.has(f.source);
-    return '<tr><td><b>'+esc(f.item)+'</b></td><td><input type="number" min="0" step="any" data-a="flux-debit" data-id="'+id+'" data-k="fd-'+id+'" value="'+f.debit+'" aria-label="Débit de '+esc(f.item)+'"></td><td><select data-a="flux-src" data-id="'+id+'" data-k="fs-'+id+'" aria-label="Source de '+esc(f.item)+'">'+(known?'':'<option value="" selected>Source supprimée</option>')+opts(f.source)+'</select></td><td>'+(w?esc(w):'<span class="w">Pas de conteneur</span>')+'</td><td><button data-a="flux-del" data-id="'+id+'">Supprimer</button></td></tr>';
+    return '<tr><td>'+ico(f.item)+'<b>'+esc(f.item)+'</b></td><td><input type="number" min="0" step="any" data-a="flux-debit" data-id="'+id+'" data-k="fd-'+id+'" value="'+f.debit+'" aria-label="Débit de '+esc(f.item)+'"></td><td><select data-a="flux-src" data-id="'+id+'" data-k="fs-'+id+'" aria-label="Source de '+esc(f.item)+'">'+(known?'':'<option value="" selected>Source supprimée</option>')+opts(f.source)+'</select></td><td>'+(w?esc(w):'<span class="w">Pas de conteneur</span>')+'</td><td><button data-a="flux-del" data-id="'+id+'">Supprimer</button></td></tr>';
   }).join('')+'</tbody></table></div>':'<p class="hint" style="margin:0">Aucun flux pour l\'instant. Ajoute le premier avec la saisie rapide ci-dessus, ou <button data-a="demo">charge un exemple</button> pour voir l\'outil rempli.</p>';
 };
 
 const keepFocus=fn=>{const a=document.activeElement,k=a&&a.dataset&&a.dataset.k;fn();if(k){const el=document.querySelector('[data-k="'+CSS.escape(k)+'"]');if(el&&el!==document.activeElement)el.focus();}};
 let dirty3d=true;
-const refresh=()=>{save();setTimeout(()=>{keepFocus(()=>{renderList();renderSources();renderHub();renderFlux();});dirty3d=true;if(cur()==='repartiteurs')build3d();},0);};
+const render=keepCam=>{keepFocus(()=>{renderList();renderSources();renderHub();renderFlux();});dirty3d=true;if(cur()==='repartiteurs')build3d(keepCam);};
+const refresh=()=>{save();setTimeout(render,0);};
 
 const act=(a,el)=>{
+  if(pending){S=pending;pending=null;}
   const id=el.dataset.id,si=S.sources.findIndex(s=>s.id===id);
   if(a==='src-nom'){if(si>=0)S.sources[si].nom=el.value.trim().slice(0,40);}
   else if(a==='src-up'||a==='src-down'){const j=si+(a==='src-up'?-1:1);if(si<0||j<0||j>=S.sources.length)return;[S.sources[si],S.sources[j]]=[S.sources[j],S.sources[si]];}
@@ -408,9 +497,9 @@ $('aform').addEventListener('submit',e=>{
 const demo=()=>{
   const by=n=>S.sources.find(s=>norm(s.nom)===norm(n))||S.sources[0];
   if(!S.sources.length)return;
-  const ex=[['Plaque de fer',240,'Convoyeurs'],['Tige de fer',180,'Convoyeurs'],['Vis',600,'Convoyeurs'],['Béton',240,'Camions'],['Câble',120,'Camions'],['Fil',300,'Camions'],['Plaque de fer renforcée',30,'Train'],['Rotor',20,'Train'],['Cadre modulaire',15,'Train'],['Poutre en acier',90,'Train']];
+  const ex=[['Plaque de fer',240,'Convoyeurs'],['Barre de fer',180,'Convoyeurs'],['Vis',600,'Convoyeurs'],['Béton',240,'Camions'],['Câble',120,'Camions'],['Fil électrique',300,'Camions'],['Plaque de fer renforcée',30,'Train'],['Rotor',20,'Train'],['Cadre modulaire',15,'Train'],['Poutre en acier',90,'Train']];
   ex.forEach(([i,d,s])=>S.flux.push({id:uid(),item:i,debit:d,source:by(s).id}));
-  const place=[[0,'Vis'],[0,'Plaque de fer'],[1,'Fil'],[1,'Béton'],[2,'Tige de fer'],[2,'Câble'],[3,'Plaque de fer renforcée'],[3,'Rotor'],[3,'Cadre modulaire']];
+  const place=[[0,'Vis'],[0,'Plaque de fer'],[1,'Fil électrique'],[1,'Béton'],[2,'Barre de fer'],[2,'Câble'],[3,'Plaque de fer renforcée'],[3,'Rotor'],[3,'Cadre modulaire']];
   place.forEach(([h,it])=>{const H=S.halls[Math.min(h,S.halls.length-1)],i=H.items.findIndex(x=>!norm(x));if(i>=0)H.items[i]=it;});
 };
 
@@ -429,7 +518,54 @@ $('imp').addEventListener('change',()=>{
   rd.onload=()=>{try{applyData(JSON.parse(rd.result),'Données importées depuis '+esc(f.name)+'.');}catch(e){say('Fichier JSON illisible.');}$('imp').value='';};
   rd.readAsText(f);
 });
-fetch('hub-data.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
+// Partage en direct : toute la base tient dans hubs/<salle>. La salle est un code secret
+// porté par le lien (?salle=…) puis gardé dans le navigateur. Le dernier qui modifie écrase l'autre.
+const RKEY='hubSatisfactory.salle',FBJS='https://www.gstatic.com/firebasejs/10.12.2/';
+const okRoom=r=>/^[a-z0-9]{12,40}$/.test(r||'');
+let room=new URLSearchParams(location.search).get('salle');
+if(okRoom(room)){try{localStorage.setItem(RKEY,room);}catch(e){}}
+else{room=null;try{room=localStorage.getItem(RKEY);}catch(e){}if(!okRoom(room))room=null;}
+const liveLink=()=>location.origin+location.pathname+'?salle='+room+location.hash;
+const setLive=t=>{$('livest').textContent=t;};
+const busy=()=>{const a=document.activeElement;return!!(a&&a.dataset&&a.dataset.k);};
+const applyRemote=n=>{
+  S=n;pending=null;
+  try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
+  render(true);$('saved').textContent='Mis à jour depuis la base à '+hm();
+};
+document.addEventListener('focusout',()=>setTimeout(()=>{if(pending&&!busy())applyRemote(pending);},0));
+const loadJs=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s);});
+const connect=()=>{
+  setLive('Connexion…');
+  loadJs(FBJS+'firebase-app-compat.js').then(()=>loadJs(FBJS+'firebase-database-compat.js')).then(()=>{
+    const db=(firebase.apps.length?firebase.app():firebase.initializeApp(FB)).database();
+    ref=db.ref('hubs/'+room);
+    db.ref('.info/connected').on('value',s=>setLive(s.val()?'En direct':'Hors ligne, reconnexion…'));
+    let first=true;
+    ref.on('value',snap=>{
+      const v=snap.val();
+      if(first){first=false;if(!v||!v.data||(hadLocal&&S.savedAt>(v.savedAt||''))){save();return;}}
+      if(!v||v.by===ME)return;
+      let n=null;try{n=sanitize(JSON.parse(v.data));}catch(e){}
+      if(!n)return;
+      if(busy())pending=n;else applyRemote(n);
+    },e=>{setLive('Accès refusé');say('La base refuse l\'accès : vérifie les règles Firebase. '+esc(e.message));});
+  }).catch(()=>{setLive('');say('Impossible de charger Firebase : la page continue en local.');});
+};
+$('live').hidden=!FB;
+if(FB&&room){$('live').textContent='Copier le lien de partage';history.replaceState(null,'',liveLink());connect();}
+$('live').addEventListener('click',e=>{
+  const b=e.currentTarget;
+  if(!room){
+    let r='';while(r.length<16)r+=uid();room=r.slice(0,16);
+    try{localStorage.setItem(RKEY,room);}catch(e){}
+    history.replaceState(null,'',liveLink());b.textContent='Copier le lien de partage';connect();
+  }
+  copy(liveLink(),b);
+  say('Lien de partage copié. Envoie-le à ton copain : tous ceux qui l\'ouvrent modifient le même HUB, en direct. Garde-le pour vous, c\'est la seule clé.');
+});
+
+if(!(FB&&room))fetch('hub-data.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
   const n=d&&sanitize(d);if(!n)return;
   if(!hadLocal){S=n;refresh();say('Données chargées depuis hub-data.json du dépôt.');return;}
   if(n.savedAt&&n.savedAt!==S.savedAt){
@@ -478,7 +614,7 @@ const tree=N=>{
   return{levels,shares,root:nodes[0]};
 };
 
-const build3d=()=>{
+const build3d=keepCam=>{
   dirty3d=false;
   const LN=lanes().slice(0,18),N=LN.length,H=S.halls.length;
   const one=S.config.v===2&&S.config.o===1;
@@ -534,7 +670,7 @@ const build3d=()=>{
   if(lv)L('Arbre de mergers',hx(0),1.5,zMin);
   const D=Math.max(x1-x0+20,top*1.5,zMax+30,30);
   fit.tgt.set((x0+x1)/2-3,top*0.42,zMax/2+1);fit.pos.set(fit.tgt.x+D*0.5,top*0.6+D*0.42,D*0.95);
-  cam.position.copy(fit.pos);ctl.target.copy(fit.tgt);ctl.update();
+  if(!keepCam){cam.position.copy(fit.pos);ctl.target.copy(fit.tgt);ctl.update();}
 };
 
 const stats3d=(TS,K,N,H,LN,one)=>{
