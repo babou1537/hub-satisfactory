@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HUB Satisfactory</title>
-<meta name="claude:search" content="Outil de gestion d'un HUB de stockage pour Satisfactory, en trois onglets : répartiteurs avec vue 3D des étages, des boucles et de l'arbre de mergers ; plan des halls avec l'item de chaque conteneur ; flux entrants par source avec charge des voies et des halls. Saisie rapide, sauvegarde dans le navigateur, export et import JSON. Bandeau orange, fond clair ou sombre.">
+<meta name="claude:search" content="Outil de gestion d'un HUB de stockage pour Satisfactory, en trois onglets : répartiteurs avec vue 3D des conteneurs d'entrée, des étages, des boucles et de l'arbre de mergers ; plan des halls avec l'item de chaque conteneur ; flux entrants par source avec charge des voies et des halls. Saisie rapide, sauvegarde dans le navigateur, export et import JSON. Bandeau orange, fond clair ou sombre.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
 <style>
@@ -19,6 +19,7 @@ button{font:600 15px Barlow,sans-serif;min-height:44px;border-radius:6px;border:
 button.go{background:var(--acc);border-color:var(--acc);color:#1d1f22}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .scroll{overflow-x:auto}
+[hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
 </style>
@@ -104,12 +105,16 @@ section h2{font-size:clamp(28px,3.6vw,38px);margin-bottom:6px}
 #tree{margin:14px 0 8px}
 </style>
 <h2 id="h-rep">Répartiteurs</h2>
-<p class="lead">Une voie par source, dans l'ordre de la liste. Les halls viennent de l'onglet Gestion HUB. Clic gauche pour tourner, molette pour zoomer, clic droit pour déplacer.</p>
+<p class="lead">Chaque source entre dans un conteneur industriel, dont chaque sortie devient une voie. Les 2 voies d'une source sont empilées ; les sources se placent côte à côte puis par blocs d'étages. Les halls viennent de l'onglet Gestion HUB. Clic gauche pour tourner, molette pour zoomer, clic droit pour déplacer.</p>
 <div class="tool">
 <div class="side card">
 <div id="srcList" style="display:grid;gap:6px"></div>
 <button id="srcAdd">Ajouter une source</button>
-<label>Voies par étage (côte à côte)<input id="cp" type="number" min="1" max="4" step="1" inputmode="numeric"></label>
+<div class="row2">
+<label>Convoyeurs par source<select id="cv"><option value="1">1</option><option value="2">2</option></select></label>
+<label>Sources côte à côte<input id="cp" type="number" min="1" max="6" step="1" inputmode="numeric"></label>
+</div>
+<label>Sorties des répartiteurs<select id="co"><option value="1">1 sortie : voie 1 à gauche, voie 2 à droite</option><option value="2">2 sorties : chaque voie vers les 2 collecteurs</option></select></label>
 <div class="row2">
 <label>Voies et boucles<select id="cml"><option value="3">Mk3</option><option value="4">Mk4</option><option value="5">Mk5</option><option value="6">Mk6</option></select></label>
 <label>Tapis de hall<select id="cmh"><option value="3">Mk3</option><option value="4">Mk4</option><option value="5">Mk5</option><option value="6">Mk6</option></select></label>
@@ -123,6 +128,7 @@ section h2{font-size:clamp(28px,3.6vw,38px);margin-bottom:6px}
 <span><i style="background:#fa9549"></i>Répartiteur programmable</span>
 <span><i style="background:#c4621b"></i>Répartiteur de fin</span>
 <span><i style="background:#8a8f98"></i>Merger</span>
+<span><i style="background:#d9a441"></i>Conteneur d'entrée</span>
 <span><i style="background:#b04a3a"></i>Tampon de boucle</span>
 <span><i style="background:#555a61"></i>Quarantaine</span>
 <span><i style="background:#b3b3b3"></i>Boucle, collecteurs</span>
@@ -202,7 +208,7 @@ td input[type=number]{max-width:120px}
 </div>
 <div class="tiles" id="fluxTiles" style="margin-top:18px"></div>
 <div class="two">
-<div class="card"><h3>Charge des voies</h3><div class="bars" id="srcBars"></div><p class="hint">Trait : 90 % de la voie, la marge à garder pour la boucle.</p></div>
+<div class="card"><h3>Charge des sources</h3><div class="bars" id="srcBars"></div><p class="hint">Capacité d'une source : tous ses convoyeurs. Trait : 90 %, la marge à garder pour la boucle.</p></div>
 <div class="card"><h3>Charge des halls</h3><div class="bars" id="hallBars"></div><p class="hint">Capacité d'un hall : ses 2 tapis.</p></div>
 </div>
 <div class="card" style="margin-top:16px">
@@ -226,14 +232,15 @@ const fmt=v=>(Math.round(v*10)/10).toLocaleString('fr-FR');
 const uid=()=>Math.random().toString(36).slice(2,10);
 const letter=i=>String.fromCharCode(65+i);
 const canon=s=>{const k=norm(s);return ITEMS.find(x=>norm(x)===k)||String(s).trim();};
-const defaults=()=>({version:1,savedAt:'',config:{p:2,ml:5,mh:4},sources:['Convoyeurs','Camions','Train'].map(n=>({id:uid(),nom:n})),halls:[6,6,8,8,8,8].map(c=>({id:uid(),items:Array(c).fill('')})),flux:[]});
+const defaults=()=>({version:2,savedAt:'',config:{p:3,ml:4,mh:4,v:2,o:1},sources:['Convoyeurs','Camions','Train'].map(n=>({id:uid(),nom:n})),halls:[6,6,8,8,8,8].map(c=>({id:uid(),items:Array(c).fill('')})),flux:[]});
 const sanitize=d=>{
   if(!d||!Array.isArray(d.sources)||!Array.isArray(d.halls))return null;
   const cl=(v,a,b,df)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,Math.round(v))):df;};
   const str=(v,n)=>String(v??'').slice(0,n);
   const halls=d.halls.slice(0,10).map(h=>({id:str(h&&h.id,20)||uid(),items:(Array.isArray(h&&h.items)?h.items:[]).slice(0,16).map(x=>str(x,60))}));
   halls.forEach(h=>{if(!h.items.length)h.items=[''];});
-  return{version:1,savedAt:str(d.savedAt,40),config:{p:cl(d.config&&d.config.p,1,4,2),ml:cl(d.config&&d.config.ml,3,6,5),mh:cl(d.config&&d.config.mh,3,6,4)},
+  const old=!(d.version>=2);
+  return{version:2,savedAt:str(d.savedAt,40),config:{p:old?3:cl(d.config&&d.config.p,1,6,3),o:cl(d.config&&d.config.o,1,2,1),ml:cl(d.config&&d.config.ml,3,6,5),mh:cl(d.config&&d.config.mh,3,6,4),v:cl(d.config&&d.config.v,1,2,2)},
     sources:d.sources.slice(0,18).map(s=>({id:str(s&&s.id,20)||uid(),nom:str(s&&s.nom,40)})),
     halls:halls.length?halls:defaults().halls,
     flux:(Array.isArray(d.flux)?d.flux:[]).slice(0,600).map(f=>({id:str(f&&f.id,20)||uid(),item:str(f&&f.item,60),debit:Math.max(0,Number(f&&f.debit)||0),source:str(f&&f.source,20)}))};
@@ -246,6 +253,8 @@ const save=()=>{
   try{localStorage.setItem(KEY,JSON.stringify(S));$('saved').textContent='Enregistré à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});}
   catch(e){$('saved').textContent='Pas de sauvegarde dans ce navigateur : pense à exporter';}
 };
+const lanes=()=>S.sources.flatMap((s,si)=>Array.from({length:S.config.v},(_,j)=>({si,j,nom:(s.nom||'Source '+(si+1))+(S.config.v>1?' · '+(j+1):'')})));
+const maxSrc=()=>Math.floor(18/S.config.v);
 const say=(html)=>{$('msg').innerHTML=html?'<div>'+html+'</div>':'';};
 
 const derive=()=>{
@@ -275,10 +284,11 @@ const renderList=()=>{
 const renderSources=()=>{
   const D=derive();
   $('srcList').innerHTML=S.sources.map((s,i)=>'<div class="srow"><span class="n">'+(i+1)+'</span><input data-a="src-nom" data-id="'+esc(s.id)+'" data-k="src-'+esc(s.id)+'" value="'+esc(s.nom)+'" aria-label="Nom de la source '+(i+1)+'"><button data-a="src-up" data-id="'+esc(s.id)+'" aria-label="Monter">↑</button><button data-a="src-down" data-id="'+esc(s.id)+'" aria-label="Descendre">↓</button><button data-a="src-del" data-id="'+esc(s.id)+'" aria-label="Supprimer la source">×</button></div>').join('')||'<p class="hint">Aucune source.</p>';
-  $('srcAdd').hidden=S.sources.length>=18;
-  $('cp').value=S.config.p;$('cml').value=S.config.ml;$('cmh').value=S.config.mh;
-  const{ml,mh}=S.config;
-  $('warn').textContent=ml<mh?'Voies plus lentes que les tapis de hall : les halls ne seront jamais pleins.':ml===mh?'Même niveau partout : charge chaque voie à 85-90 % pour laisser de la place à la boucle.':'';
+  $('srcAdd').hidden=S.sources.length>=maxSrc();
+  $('cp').value=S.config.p;$('cml').value=S.config.ml;$('cmh').value=S.config.mh;$('cv').value=S.config.v;$('co').value=S.config.o;$('co').disabled=S.config.v!==2;
+  const{ml,mh}=S.config,nl=S.sources.length*S.config.v,nh=2*S.halls.length,inp=nl*SP[ml],out=nh*SP[mh];
+  const bal=nl+' voie'+(nl>1?'s':'')+' pour '+nh+' tapis de hall : '+(inp===out?'équilibré.':inp<out?'les halls ont plus de capacité que l\'entrée ('+Math.round(inp/out*100)+' %).':'l\'entrée dépasse les halls ('+Math.round(inp/out*100)+' %).');
+  $('warn').textContent=bal+(ml===mh?' Même niveau partout : charge chaque voie à 85-90 % pour laisser de la place à la boucle.':'');
 };
 
 const renderHub=()=>{
@@ -308,12 +318,12 @@ const renderHub=()=>{
 };
 
 const renderFlux=()=>{
-  const D=derive(),lane=SP[S.config.ml],cap=2*SP[S.config.mh];
+  const D=derive(),lane=S.config.v*SP[S.config.ml],cap=2*SP[S.config.mh];
   const opts=sel=>S.sources.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===sel?' selected':'')+'>'+esc(s.nom||'Sans nom')+'</option>').join('');
   const cur=$('as').value;$('as').innerHTML=opts(cur||(S.sources[0]&&S.sources[0].id));
   const total=S.flux.reduce((a,f)=>a+f.debit,0),unpl=[...D.fx.keys()].filter(k=>!D.loc.has(k)).length;
   const hOver=D.hallLoad.filter(v=>v>cap).length,sHot=S.sources.filter(s=>D.srcLoad.get(s.id)>lane*0.9).length;
-  $('fluxTiles').innerHTML=tile(fmt(total)+' /min','débit total entrant')+tile(D.fx.size,'items différents reçus')+tile(unpl,'items sans conteneur',unpl>0)+tile(sHot,'voies au-delà de 90 %',sHot>0)+tile(hOver,'halls en surcharge',hOver>0);
+  $('fluxTiles').innerHTML=tile(fmt(total)+' /min','débit total entrant')+tile(D.fx.size,'items différents reçus')+tile(unpl,'items sans conteneur',unpl>0)+tile(sHot,'sources au-delà de 90 %',sHot>0)+tile(hOver,'halls en surcharge',hOver>0);
   $('srcBars').innerHTML=S.sources.map(s=>barRow(s.nom||'Sans nom',D.srcLoad.get(s.id),lane,90)).join('')||'<p class="hint">Aucune source.</p>';
   $('hallBars').innerHTML=S.halls.map((h,i)=>barRow('Hall '+letter(i),D.hallLoad[i],cap)).join('');
   const ord=new Map(S.sources.map((s,i)=>[s.id,i]));
@@ -360,9 +370,11 @@ const copy=(txt,b)=>{
   navigator.clipboard.writeText(txt).then(()=>{const t=b.textContent;b.textContent='Copié';setTimeout(()=>{b.textContent=t;},1400);},()=>say('Copie refusée par le navigateur.'));
 };
 
-$('srcAdd').addEventListener('click',()=>{if(S.sources.length>=18)return;const s={id:uid(),nom:'Source '+(S.sources.length+1)};S.sources.push(s);refresh();setTimeout(()=>{const el=document.querySelector('[data-k="src-'+s.id+'"]');if(el){el.focus();el.select();}},20);});
+$('cv').addEventListener('change',()=>{S.config.v=+$('cv').value;if(S.sources.length>maxSrc())say('Plus de '+maxSrc()+' sources : la vue 3D n\'affiche que les '+maxSrc()+' premières.');refresh();});
+$('srcAdd').addEventListener('click',()=>{if(S.sources.length>=maxSrc())return;const s={id:uid(),nom:'Source '+(S.sources.length+1)};S.sources.push(s);refresh();setTimeout(()=>{const el=document.querySelector('[data-k="src-'+s.id+'"]');if(el){el.focus();el.select();}},20);});
 $('hallAdd').addEventListener('click',()=>{if(S.halls.length>=10){say('10 halls au maximum.');return;}S.halls.push({id:uid(),items:Array(8).fill('')});refresh();});
-$('cp').addEventListener('change',()=>{S.config.p=Math.min(4,Math.max(1,parseInt($('cp').value,10)||1));refresh();});
+$('cp').addEventListener('change',()=>{S.config.p=Math.min(6,Math.max(1,parseInt($('cp').value,10)||1));refresh();});
+$('co').addEventListener('change',()=>{S.config.o=+$('co').value;refresh();});
 $('cml').addEventListener('change',()=>{S.config.ml=+$('cml').value;refresh();});
 $('cmh').addEventListener('change',()=>{S.config.mh=+$('cmh').value;refresh();});
 $('find').addEventListener('input',renderHub);
@@ -468,37 +480,49 @@ const tree=N=>{
 
 const build3d=()=>{
   dirty3d=false;
-  const N=S.sources.length,H=S.halls.length,T=tree(Math.max(N,1));
-  stats3d(T,N,H);
+  const LN=lanes().slice(0,18),N=LN.length,H=S.halls.length;
+  const one=S.config.v===2&&S.config.o===1;
+  const sides=k=>one?[LN[k].j===0?1:-1]:[1,-1];
+  const K={};[1,-1].forEach(s=>{K[s]=LN.map((_,k)=>k).filter(k=>sides(k).includes(s));});
+  const TS={1:tree(Math.max(K[1].length,1)),'-1':tree(Math.max(K[-1].length,1))};
+  stats3d(TS,K,N,H,LN,one);
   if(!ren)return;
   sc.remove(root);root=new THREE.Group();sc.add(root);lab.textContent='';labels.length=0;
   $('empty3d').hidden=N>0;if(!N)return;
+  const v=S.config.v,ns=Math.ceil(N/v),p=Math.min(S.config.p,ns),RS=8;
+  const fl=k=>Math.floor(LN[k].si/p)*v+LN[k].j,zr=k=>(LN[k].si%p)*RS,zMax=(p-1)*RS,F=Math.ceil(ns/p)*v;
   const dx=0.55,halfW=(N-1)/2*dx,sp=Math.max(4.6,2*halfW+2.6),hx=i=>(i-(H-1)/2)*sp;
-  const lv=T.levels.length,y0=0.6,zs=1.1;
-  const p=Math.min(S.config.p,N),F=Math.ceil(N/p),RS=8;
-  const fl=k=>Math.floor(k/p),zr=k=>(k%p)*RS,zMax=(p-1)*RS;
+  const lv=Math.max(TS[1].levels.length,TS[-1].levels.length),y0=0.6,zs=1.1;
   const zMin=-(1.6+lv*zs),hallZ=zMax+1.6+lv*zs+3.4;
   const x0=hx(0)-sp/2-2.5,x1=hx(H-1)+sp/2+1,yF=f=>4+f*3.2,top=yF(F-1);
-  box(x1-x0+16,0.15,hallZ-zMin+10,0x888780,(x0+x1)/2,-0.1,(hallZ+zMin)/2,0.12);
+  box(x1-x0+22,0.15,hallZ-zMin+10,0x888780,(x0+x1)/2-3,-0.1,(hallZ+zMin)/2,0.12);
   for(let f=0;f<F;f++)box(x1-x0+10,0.12,zMax+10,0x888780,(x0+x1)/2+1,yF(f)-0.6,zMax/2-0.6,0.07);
   for(let k=0;k<N;k++){
-    const y=yF(fl(k)),Z=zr(k),c=LC[k%LC.length],zl=Z-3.8;
-    box(2.6,1.8,2.6,c,x0-5,y,Z);L(S.sources[k].nom||'Source '+(k+1),x0-5,y+1.2,Z,1);
+    const y=yF(fl(k)),Z=zr(k),c=LC[LN[k].si%LC.length],zl=Z-3.8;
     seg([x0-3.7,y,Z],[x0-1.6,y,Z],c);box(1.2,1.2,1.2,MG,x0-1,y,Z);seg([x0-0.4,y,Z],[x1,y,Z],c);
     for(let i=0;i<H;i++){
       const x=hx(i),xo=x+(k-(N-1)/2)*dx;box(1.3,1.3,1.3,SPL,x,y,Z);
-      for(const s of[1,-1]){const zc=Z+s*1.6;if(Math.abs(xo-x)>0.01)seg([x,y,Z+s*0.65],[xo,y,Z+s*0.65],CL,0.26);seg([xo,y,Z+s*0.65],[xo,y,zc],CL,0.26);seg([xo,y,zc],[xo,y0,zc],CL,0.24);}
+      for(const s of sides(k)){const zc=Z+s*1.6;if(Math.abs(xo-x)>0.01)seg([x,y,Z+s*0.65],[xo,y,Z+s*0.65],CL,0.26);seg([xo,y,Z+s*0.65],[xo,y,zc],CL,0.26);seg([xo,y,zc],[xo,y0,zc],CL,0.24);}
     }
     box(1.4,1.4,1.4,END,x1+0.7,y,Z);seg([x1+1.4,y,Z],[x1+2.8,y,Z],CL);box(1.6,1.4,1.6,Q,x1+3.6,y,Z);
     seg([x1+0.7,y,Z-0.7],[x1+0.7,y,zl],CL);seg([x1+0.7,y,zl],[x0-1,y,zl],CL);seg([x0-1,y,zl],[x0-1,y,Z-0.6],CL);
     box(2.8,1.8,2.2,BUF,x0+4,y,zl);
     if(k===N-1){L("Merger d'entrée",x0-1,y+0.9,Z);L('Fin',x1+0.7,y+1,Z);L('Quarantaine',x1+3.6,y+1,Z);L('Tampon',x0+4,y+1.2,zl);L('Boucle',(x0+x1)/2,y+0.5,zl);}
   }
+  const bySrc=new Map();LN.forEach((l,k)=>{if(!bySrc.has(l.si))bySrc.set(l.si,[]);bySrc.get(l.si).push(k);});
+  bySrc.forEach((ks,si)=>{
+    const c=LC[si%LC.length],ys=ks.map(k=>yF(fl(k))),lo=Math.min(...ys),hi=Math.max(...ys),ym=(lo+hi)/2,Z=zr(ks[0]),h=hi-lo+1.8;
+    box(2.6,h,2.6,0xd9a441,x0-5,ym,Z);box(2.4,h,2.4,c,x0-10.5,ym,Z);
+    ys.forEach(y=>seg([x0-9.3,y,Z],[x0-6.3,y,Z],c));
+    L(S.sources[si].nom||'Source '+(si+1),x0-10.5,hi+1.2,Z,1);
+    if(si===LN[N-1].si)L("Conteneur d'entrée",x0-5,hi+1.2,Z);
+  });
   for(let i=0;i<H;i++){
     const x=hx(i);
     for(const s of[1,-1]){
-      const pos=new Map(),zb=s===1?zMax+1.6:-1.6;
-      for(let k=0;k<N;k++){const lx=x+(k-(N-1)/2)*dx,lz=zr(k)+s*1.6;if(Math.abs(lz-zb)>0.01)seg([lx,y0,lz],[lx,y0,zb],CL,0.26);pos.set(k,{x:lx,z:zb});}
+      const Ks=K[s];if(!Ks.length)continue;
+      const T=TS[s],pos=new Map(),zb=s===1?zMax+1.6:-1.6;
+      Ks.forEach((k,idx)=>{const lx=x+(k-(N-1)/2)*dx,lz=zr(k)+s*1.6;if(Math.abs(lz-zb)>0.01)seg([lx,y0,lz],[lx,y0,zb],CL,0.26);pos.set(idx,{x:lx,z:zb});});
       const P=n=>n.ch?pos.get(n):pos.get(n.k);
       T.levels.forEach((lev,l)=>{const z=zb+s*(l+1)*zs;for(const n of lev){const cs=n.ch.map(P),mx=cs.reduce((a,c)=>a+c.x,0)/cs.length;for(const c of cs){seg([c.x,y0,c.z],[c.x,y0,z],CL,0.26);if(Math.abs(c.x-mx)>0.01)seg([c.x,y0,z],[mx,y0,z],CL,0.26);}box(0.9,0.9,0.9,MG,mx,y0,z);pos.set(n,{x:mx,z});}});
       const rp=P(T.root);
@@ -508,20 +532,23 @@ const build3d=()=>{
     box(Math.min(sp*0.75,6),2.4,3,HALL,x,1.2,hallZ,0.9);L('Hall '+letter(i),x,2.8,hallZ,1);
   }
   if(lv)L('Arbre de mergers',hx(0),1.5,zMin);
-  const D=Math.max(x1-x0+14,top*1.5,zMax+30,30);
-  fit.tgt.set((x0+x1)/2,top*0.42,zMax/2+1);fit.pos.set(fit.tgt.x+D*0.5,top*0.6+D*0.42,D*0.95);
+  const D=Math.max(x1-x0+20,top*1.5,zMax+30,30);
+  fit.tgt.set((x0+x1)/2-3,top*0.42,zMax/2+1);fit.pos.set(fit.tgt.x+D*0.5,top*0.6+D*0.42,D*0.95);
   cam.position.copy(fit.pos);ctl.target.copy(fit.tgt);ctl.update();
 };
 
-const stats3d=(T,N,H)=>{
-  const{ml,mh}=S.config,lane=SP[ml],hall=SP[mh],p=Math.min(S.config.p,Math.max(N,1)),F=Math.ceil(N/p)||0;
-  const mpc=N>1?T.levels.reduce((a,l)=>a+l.length,0):0;
-  $('t3d').textContent=N+' source'+(N>1?'s':'')+', '+H+' hall'+(H>1?'s':'')+', '+F+' étage'+(F>1?'s':'');
-  $('cards3d').innerHTML=tile(N*H+N,'répartiteurs programmables ('+N*H+' de hall, '+N+' de fin)')+tile(N+2*H*mpc,'mergers ('+mpc+' par collecteur)')+tile(N,'tampons industriels')+tile(2*H*N,'ascenseurs')+tile(fmt(N*lane)+' /min','entrée max, Mk'+ml)+tile(fmt(2*H*hall)+' /min','capacité des halls, Mk'+mh);
+const stats3d=(TS,K,N,H,LN,one)=>{
+  const{ml,mh,v}=S.config,lane=SP[ml],hall=SP[mh],ns=new Set(LN.map(l=>l.si)).size,p=Math.min(S.config.p,Math.max(ns,1)),F=ns?Math.ceil(ns/p)*v:0;
+  const mc=s=>K[s].length>1?TS[s].levels.reduce((a,l)=>a+l.length,0):0;
+  const mt=H*(mc(1)+mc(-1)),lifts=H*(K[1].length+K[-1].length);
+  $('t3d').textContent=ns+' source'+(ns>1?'s':'')+' × '+v+' convoyeur'+(v>1?'s':'')+' = '+N+' voie'+(N>1?'s':'')+', '+H+' hall'+(H>1?'s':'')+', '+F+' étage'+(F>1?'s':'');
+  $('cards3d').innerHTML=tile(N*H+N,'répartiteurs programmables ('+N*H+' de hall, '+N+' de fin)')+tile(N+mt,'mergers ('+N+" d'entrée, "+mt+' dans les arbres)')+tile(ns+N,'conteneurs industriels ('+ns+" d'entrée, "+N+' de boucle)')+tile(lifts,'ascenseurs')+tile(fmt(N*lane)+' /min','entrée max, Mk'+ml)+tile(fmt(2*H*hall)+' /min','capacité des halls, Mk'+mh);
   if(!N){$('tree').textContent='';$('bars3d').innerHTML='';return;}
-  const mx=Math.max(...T.shares),mn=Math.min(...T.shares);
-  $('tree').textContent='Arbre par collecteur : '+(T.levels.length?T.levels.map(l=>l.map(n=>n.ch.length).join('+')).join(' → '):'aucun merger')+'. '+(mx-mn<1e-9?'Toutes les sources ont la même part.':'Parts inégales : de '+(mn*100).toFixed(1)+' % à '+(mx*100).toFixed(1)+' %.');
-  $('bars3d').innerHTML=T.shares.map((s,k)=>'<div class="br"><span>'+esc(S.sources[k].nom||'Source '+(k+1))+'</span><div class="tr"><i style="width:'+(s/mx*100)+'%;background:var(--acc)"></i></div><span class="v">'+(s*100).toFixed(1)+' % · '+fmt(s*hall)+' /min</span></div>').join('');
+  const desc=T=>T.levels.length?T.levels.map(l=>l.map(n=>n.ch.length).join('+')).join(' → '):'aucun merger';
+  const share=k=>{let t=0;[1,-1].forEach(s=>{const i=K[s].indexOf(k);if(i>=0)t+=TS[s].shares[i]*hall;});return t;};
+  const sh=LN.map((_,k)=>share(k)),mx=Math.max(...sh),mn=Math.min(...sh);
+  $('tree').textContent=(one?'Chaque voie alimente un seul collecteur par hall (voie 1 à gauche, voie 2 à droite). ':'Chaque voie alimente les 2 collecteurs de chaque hall. ')+'Arbre par collecteur : '+desc(TS[1])+'. '+(mx-mn<1e-6?'Toutes les voies ont la même part.':'Parts inégales.');
+  $('bars3d').innerHTML=sh.map((s,k)=>'<div class="br"><span>'+esc(LN[k].nom)+'</span><div class="tr"><i style="width:'+(s/mx*100)+'%;background:var(--acc)"></i></div><span class="v">'+fmt(s)+' /min par hall · '+(s/(2*hall)*100).toFixed(1)+' %</span></div>').join('');
 };
 
 const size3d=()=>{if(!ren)return;const w=view.clientWidth,h=view.clientHeight;if(!w)return;ren.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();};
