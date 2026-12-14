@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HUB Satisfactory</title>
+<meta name="claude:search" content="Outil de gestion d'un HUB de stockage pour Satisfactory, en trois onglets : répartiteurs avec vue 3D des étages, des boucles et de l'arbre de mergers ; plan des halls avec l'item de chaque conteneur ; flux entrants par source avec charge des voies et des halls. Saisie rapide, sauvegarde dans le navigateur, export et import JSON. Bandeau orange, fond clair ou sombre.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f1ec,#15171a);--ink:light-dark(#1d1f22,#ecebe7);--mut:light-dark(#5d6168,#a3a7ad);--card:light-dark(#ffffff,#20242a);--line:light-dark(#dcd8cf,#343a42);--acc:#fa9549;--acc2:light-dark(#a8530f,#ffb070);--ok:light-dark(#1f8a5b,#4fd197);--warn:light-dark(#9a6a00,#f2c14e);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+main{max-width:1240px;margin:0 auto;padding:0 16px 48px}
+input,select,textarea{font:16px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:44px;width:100%}
+button{font:600 15px Barlow,sans-serif;min-height:44px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;cursor:pointer}
+button.go{background:var(--acc);border-color:var(--acc);color:#1d1f22}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<style>
+header{background:var(--acc);color:#1d1f22}
+.hd{max-width:1240px;margin:0 auto;padding:18px 16px 0;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between}
+.hd h1{font-size:clamp(32px,5vw,46px)}
+.hd p{margin:2px 0 0;font-size:15px}
+.data{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.data button{background:#fff3e8;border-color:#e07e33;color:#1d1f22}
+#saved{font-size:13px}
+nav{max-width:1240px;margin:0 auto;padding:14px 16px 0;display:flex;gap:4px;overflow-x:auto}
+nav a{flex:none;color:#1d1f22;text-decoration:none;font:700 19px "Barlow Condensed",sans-serif;padding:10px 18px;border-radius:8px 8px 0 0}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+#msg{max-width:1240px;margin:12px auto 0;padding:0 16px;min-height:0}
+#msg div{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:0;padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+</style>
+<header>
+<div class="hd">
+<div><h1>HUB central</h1><p>Répartiteurs, halls et flux de ton HUB Satisfactory.</p></div>
+<div class="data">
+<span id="saved"></span>
+<button id="exp">Exporter</button>
+<button id="cpy">Copier le JSON</button>
+<button id="impb">Importer</button>
+<input id="imp" type="file" accept=".json,application/json" hidden>
+</div>
+</div>
+<nav aria-label="Onglets">
+<a href="#repartiteurs">Gestion répartiteurs</a>
+<a href="#hub">Gestion HUB</a>
+<a href="#flux">Gestion flux</a>
+</nav>
+</header>
+<div id="msg" aria-live="polite"></div>
+<datalist id="items"></datalist>
+
+<main>
+<style>
+section{padding-top:20px}
+section h2{font-size:clamp(28px,3.6vw,38px);margin-bottom:6px}
+.lead{color:var(--mut);margin:0 0 16px;max-width:75ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}
+.t{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.t b{display:block;font:700 32px/1.1 "Barlow Condensed",sans-serif;color:var(--acc2)}
+.t b.bad{color:var(--bad)}
+.t span{font-size:14px;color:var(--mut)}
+.bars{display:grid;gap:8px}
+.br{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) minmax(0,11em);gap:10px;align-items:center;font-size:14px}
+.tr{position:relative;height:16px;background:var(--line);border-radius:3px;overflow:hidden}
+.tr i{display:block;height:100%;background:var(--ok)}
+.tr i.w{background:var(--warn)}.tr i.x{background:var(--bad)}
+.tr s{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.45}
+.v{text-align:end;color:var(--mut);font-variant-numeric:tabular-nums}
+.hint{font-size:14px;color:var(--mut);margin:6px 0 0}
+.two{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:900px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.two h3{font-size:24px;margin-bottom:10px}
+</style>
+
+<section id="repartiteurs" aria-labelledby="h-rep">
+<style>
+.tool{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:900px){.tool{grid-template-columns:minmax(0,300px) minmax(0,1fr)}}
+.side{display:grid;gap:12px;align-content:start}
+.side label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.srow{display:grid;grid-template-columns:24px minmax(0,1fr) 44px 44px 44px;gap:4px;align-items:center}
+.srow button{padding:0}
+.srow .n{color:var(--mut);font-size:14px;text-align:center}
+#view{position:relative;height:clamp(420px,64vh,660px);background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:grab}
+#view canvas{display:block}
+#lab{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;transform:translate(-50%,-100%);font-size:13px;white-space:nowrap;padding:1px 6px;border-radius:4px;background:var(--card);border:1px solid var(--line);color:var(--mut)}
+.lb.s{color:var(--ink);font-weight:600}
+#empty3d{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut)}
+.leg{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--mut);margin-top:10px}
+.leg i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+#tree{margin:14px 0 8px}
+</style>
+<h2 id="h-rep">Répartiteurs</h2>
+<p class="lead">Une voie par source, dans l'ordre de la liste. Les halls viennent de l'onglet Gestion HUB. Clic gauche pour tourner, molette pour zoomer, clic droit pour déplacer.</p>
+<div class="tool">
+<div class="side card">
+<div id="srcList" style="display:grid;gap:6px"></div>
+<button id="srcAdd">Ajouter une source</button>
+<label>Voies par étage (côte à côte)<input id="cp" type="number" min="1" max="4" step="1" inputmode="numeric"></label>
+<div class="row2">
+<label>Voies et boucles<select id="cml"><option value="3">Mk3</option><option value="4">Mk4</option><option value="5">Mk5</option><option value="6">Mk6</option></select></label>
+<label>Tapis de hall<select id="cmh"><option value="3">Mk3</option><option value="4">Mk4</option><option value="5">Mk5</option><option value="6">Mk6</option></select></label>
+</div>
+<p class="hint" id="warn"></p>
+<div class="row2"><button id="rot">Rotation auto</button><button id="reset">Recentrer</button></div>
+</div>
+<div>
+<div id="view"><div id="empty3d" hidden>Ajoute au moins une source.</div><div id="lab"></div></div>
+<div class="leg">
+<span><i style="background:#fa9549"></i>Répartiteur programmable</span>
+<span><i style="background:#c4621b"></i>Répartiteur de fin</span>
+<span><i style="background:#8a8f98"></i>Merger</span>
+<span><i style="background:#b04a3a"></i>Tampon de boucle</span>
+<span><i style="background:#555a61"></i>Quarantaine</span>
+<span><i style="background:#b3b3b3"></i>Boucle, collecteurs</span>
+<span><i style="background:#2f9e8f"></i>Hall</span>
+</div>
+</div>
+</div>
+<h3 id="t3d" style="font-size:26px;margin-top:22px"></h3>
+<div class="tiles" id="cards3d" style="margin-top:12px"></div>
+<p id="tree"></p>
+<div class="bars" id="bars3d"></div>
+<p class="hint">Part de chaque source sur un collecteur saturé : un merger alterne à parts égales entre ses entrées qui ont des items. Arbre parfaitement équitable pour 1, 2, 3, 4, 6, 8, 9, 12, 16 et 18 sources.</p>
+</section>
+
+<section id="hub" aria-labelledby="h-hub" hidden>
+<style>
+.bar2{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:16px}
+.bar2 label{display:grid;gap:4px;font-size:14px;color:var(--mut);flex:1 1 260px}
+#found{font-size:15px;margin:-6px 0 14px}
+#halls{display:grid;gap:16px}
+.hall .hh{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.hall h3{font-size:28px}
+.hall .hh label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut)}
+.hall .hh input{width:84px}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin-top:12px}
+.slot{border:1px solid var(--line);border-radius:8px;padding:8px;display:grid;gap:4px;background:var(--bg)}
+.slot .sl{font:700 16px "Barlow Condensed",sans-serif;color:var(--mut)}
+.slot .sf{font-size:13px;color:var(--mut)}
+.slot.ok{border-color:var(--ok)}.slot.ok .sf{color:var(--ok)}
+.slot.dup{border-color:var(--bad)}.slot.dup .sf{color:var(--bad)}
+.slot.nf .sf{color:var(--warn)}
+.slot.hit{outline:3px solid var(--acc);outline-offset:1px}
+.filt{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:12px;font-size:14px;color:var(--mut)}
+#unplaced{display:grid;gap:8px}
+.up{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px);gap:10px;align-items:center}
+</style>
+<h2 id="h-hub">Gestion HUB</h2>
+<p class="lead">Un item par conteneur. La charge d'un hall additionne les flux de ses items. Un item placé dans deux halls part dans le premier sur la voie.</p>
+<div class="tiles" id="hubTiles"></div>
+<div class="bar2">
+<label>Où est stocké…<input id="find" list="items" placeholder="Plaque de fer" autocomplete="off"></label>
+<button id="hallAdd">Ajouter un hall</button>
+<button data-a="copy" id="endCopy">Copier le filtre du répartiteur de fin</button>
+</div>
+<p id="found"></p>
+<div id="halls"></div>
+<div class="card" style="margin-top:16px">
+<h3 style="font-size:24px;margin-bottom:8px">Items reçus sans conteneur</h3>
+<p class="hint" style="margin:0 0 10px">Ils partent en quarantaine. Choisis un hall pour les placer dans son premier conteneur libre.</p>
+<div id="unplaced"></div>
+</div>
+</section>
+
+<section id="flux" aria-labelledby="h-flux" hidden>
+<style>
+.qa{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.add{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.4fr) auto;gap:8px;margin-top:10px}
+@media(max-width:700px){.add{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+#qmsg{min-height:1.5em}
+table{width:100%;border-collapse:collapse}
+th{text-align:start;font-weight:600;color:var(--mut);font-size:14px;padding:8px;border-bottom:1px solid var(--line)}
+td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td input[type=number]{max-width:120px}
+.w{color:var(--warn)}.x{color:var(--bad)}
+</style>
+<h2 id="h-flux">Gestion flux</h2>
+<p class="lead">Ce qui entre dans le HUB, source par source. Écris une phrase comme « Plaque de fer 30/min dans Camions ».</p>
+<div class="card">
+<form class="qa" id="qform"><input id="q" placeholder="Plaque de fer 30/min dans Camions" autocomplete="off" list="items" aria-label="Saisie rapide"><button class="go">Ajouter</button></form>
+<p class="hint" id="qmsg"></p>
+<form class="add" id="aform">
+<input id="ai" list="items" placeholder="Item" aria-label="Item" autocomplete="off">
+<input id="ad" type="number" min="0" step="any" placeholder="Débit /min" aria-label="Débit par minute" inputmode="decimal">
+<select id="as" aria-label="Source"></select>
+<button>Ajouter</button>
+</form>
+</div>
+<div class="tiles" id="fluxTiles" style="margin-top:18px"></div>
+<div class="two">
+<div class="card"><h3>Charge des voies</h3><div class="bars" id="srcBars"></div><p class="hint">Trait : 90 % de la voie, la marge à garder pour la boucle.</p></div>
+<div class="card"><h3>Charge des halls</h3><div class="bars" id="hallBars"></div><p class="hint">Capacité d'un hall : ses 2 tapis.</p></div>
+</div>
+<div class="card" style="margin-top:16px">
+<h3 style="font-size:24px;margin-bottom:8px">Tous les flux</h3>
+<div id="fluxTable"></div>
+</div>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const SP={3:270,4:480,5:780,6:1200};
+const ITEMS=["Minerai de fer","Minerai de cuivre","Calcaire","Charbon","Minerai de caterium","Quartz brut","Soufre","Bauxite","Uranium","Lingot de fer","Lingot de cuivre","Lingot de caterium","Lingot d'acier","Lingot d'aluminium","Plaque de fer","Tige de fer","Vis","Fil","Câble","Tôle de cuivre","Béton","Cristal de quartz","Silice","Charbon compacté","Plaque de fer renforcée","Rotor","Stator","Moteur","Cadre modulaire","Cadre modulaire lourd","Poutre en acier","Tuyau en acier","Poutre industrielle encastrée","Plastique","Caoutchouc","Résine polymère","Coke de pétrole","Circuit imprimé","Ordinateur","Oscillateur à cristal","Feuille d'aluminium","Boîtier en aluminium","Batterie","Bidon vide","Carburant emballé","Biomasse","Bois","Feuilles"];
+const KEY='hubSatisfactory.v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
+const fmt=v=>(Math.round(v*10)/10).toLocaleString('fr-FR');
+const uid=()=>Math.random().toString(36).slice(2,10);
+const letter=i=>String.fromCharCode(65+i);
+const canon=s=>{const k=norm(s);return ITEMS.find(x=>norm(x)===k)||String(s).trim();};
+const defaults=()=>({version:1,savedAt:'',config:{p:2,ml:5,mh:4},sources:['Convoyeurs','Camions','Train'].map(n=>({id:uid(),nom:n})),halls:[6,6,8,8,8,8].map(c=>({id:uid(),items:Array(c).fill('')})),flux:[]});
+const sanitize=d=>{
+  if(!d||!Array.isArray(d.sources)||!Array.isArray(d.halls))return null;
+  const cl=(v,a,b,df)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,Math.round(v))):df;};
+  const str=(v,n)=>String(v??'').slice(0,n);
+  const halls=d.halls.slice(0,10).map(h=>({id:str(h&&h.id,20)||uid(),items:(Array.isArray(h&&h.items)?h.items:[]).slice(0,16).map(x=>str(x,60))}));
+  halls.forEach(h=>{if(!h.items.length)h.items=[''];});
+  return{version:1,savedAt:str(d.savedAt,40),config:{p:cl(d.config&&d.config.p,1,4,2),ml:cl(d.config&&d.config.ml,3,6,5),mh:cl(d.config&&d.config.mh,3,6,4)},
+    sources:d.sources.slice(0,18).map(s=>({id:str(s&&s.id,20)||uid(),nom:str(s&&s.nom,40)})),
+    halls:halls.length?halls:defaults().halls,
+    flux:(Array.isArray(d.flux)?d.flux:[]).slice(0,600).map(f=>({id:str(f&&f.id,20)||uid(),item:str(f&&f.item,60),debit:Math.max(0,Number(f&&f.debit)||0),source:str(f&&f.source,20)}))};
+};
+let S=null,hadLocal=false;
+try{S=sanitize(JSON.parse(localStorage.getItem(KEY)));hadLocal=!!S;}catch(e){}
+if(!S)S=defaults();
+const save=()=>{
+  S.savedAt=new Date().toISOString();
+  try{localStorage.setItem(KEY,JSON.stringify(S));$('saved').textContent='Enregistré à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});}
+  catch(e){$('saved').textContent='Pas de sauvegarde dans ce navigateur : pense à exporter';}
+};
+const say=(html)=>{$('msg').innerHTML=html?'<div>'+html+'</div>':'';};
+
+const derive=()=>{
+  const loc=new Map(),fx=new Map();
+  S.halls.forEach((h,hi)=>h.items.forEach((it,ci)=>{const k=norm(it);if(!k)return;if(!loc.has(k))loc.set(k,[]);loc.get(k).push({hi,ci});}));
+  S.flux.forEach(f=>{const k=norm(f.item);if(!k)return;const o=fx.get(k)||{nom:f.item,total:0};o.total+=f.debit;fx.set(k,o);});
+  const hallLoad=S.halls.map(()=>0);
+  fx.forEach((o,k)=>{const l=loc.get(k);if(l)hallLoad[l[0].hi]+=o.total;});
+  const srcLoad=new Map(S.sources.map(s=>[s.id,0]));
+  S.flux.forEach(f=>{if(srcLoad.has(f.source))srcLoad.set(f.source,srcLoad.get(f.source)+f.debit);});
+  return{loc,fx,hallLoad,srcLoad};
+};
+const tile=(v,l,bad)=>'<div class="t"><b'+(bad?' class="bad"':'')+'>'+esc(v)+'</b><span>'+esc(l)+'</span></div>';
+const barRow=(name,val,cap,mark)=>{
+  const pct=cap?val/cap*100:0,cls=pct>100?'x':pct>(mark||100)?'w':'';
+  return '<div class="br"><span>'+esc(name)+'</span><div class="tr"><i class="'+cls+'" style="width:'+Math.min(pct,100)+'%"></i>'+(mark?'<s style="left:'+mark+'%"></s>':'')+'</div><span class="v">'+fmt(val)+' / '+fmt(cap)+' · '+Math.round(pct)+' %</span></div>';
+};
+const where=(D,k)=>{const l=D.loc.get(k);return l?l.map(p=>'Hall '+letter(p.hi)+' · C'+(p.ci+1)).join(', '):'';};
+
+const renderList=()=>{
+  const used=new Set(ITEMS.map(norm)),extra=[];
+  S.halls.forEach(h=>h.items.forEach(it=>{const k=norm(it);if(k&&!used.has(k)){used.add(k);extra.push(it);}}));
+  S.flux.forEach(f=>{const k=norm(f.item);if(k&&!used.has(k)){used.add(k);extra.push(f.item);}});
+  $('items').innerHTML=[...ITEMS,...extra].map(x=>'<option value="'+esc(x)+'"></option>').join('');
+};
+
+const renderSources=()=>{
+  const D=derive();
+  $('srcList').innerHTML=S.sources.map((s,i)=>'<div class="srow"><span class="n">'+(i+1)+'</span><input data-a="src-nom" data-id="'+esc(s.id)+'" data-k="src-'+esc(s.id)+'" value="'+esc(s.nom)+'" aria-label="Nom de la source '+(i+1)+'"><button data-a="src-up" data-id="'+esc(s.id)+'" aria-label="Monter">↑</button><button data-a="src-down" data-id="'+esc(s.id)+'" aria-label="Descendre">↓</button><button data-a="src-del" data-id="'+esc(s.id)+'" aria-label="Supprimer la source">×</button></div>').join('')||'<p class="hint">Aucune source.</p>';
+  $('srcAdd').hidden=S.sources.length>=18;
+  $('cp').value=S.config.p;$('cml').value=S.config.ml;$('cmh').value=S.config.mh;
+  const{ml,mh}=S.config;
+  $('warn').textContent=ml<mh?'Voies plus lentes que les tapis de hall : les halls ne seront jamais pleins.':ml===mh?'Même niveau partout : charge chaque voie à 85-90 % pour laisser de la place à la boucle.':'';
+};
+
+const renderHub=()=>{
+  const D=derive(),cap=2*SP[S.config.mh],q=norm($('find').value);
+  const slots=S.halls.reduce((a,h)=>a+h.items.length,0),used=S.halls.reduce((a,h)=>a+h.items.filter(x=>norm(x)).length,0);
+  const unplaced=[...D.fx].filter(([k])=>!D.loc.has(k));
+  const over=D.hallLoad.filter(v=>v>cap).length,dups=[...D.loc.values()].filter(l=>l.length>1).length;
+  $('hubTiles').innerHTML=tile(used+' / '+slots,'conteneurs occupés')+tile(D.loc.size,'items différents placés')+tile(unplaced.length,'items reçus sans conteneur',unplaced.length>0)+tile(over,'halls en surcharge',over>0)+(dups?tile(dups,'items en double',1):'');
+  $('halls').innerHTML=S.halls.map((h,hi)=>{
+    const load=D.hallLoad[hi],pct=load/cap*100,id=esc(h.id);
+    const list=[...new Set(h.items.map(x=>x.trim()).filter(Boolean))];
+    return '<article class="hall card"><div class="hh"><h3>Hall '+letter(hi)+'</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label>Conteneurs<input type="number" min="1" max="16" step="1" data-a="hall-n" data-id="'+id+'" data-k="hn-'+id+'" value="'+h.items.length+'"></label><button data-a="hall-del" data-id="'+id+'">Supprimer ce hall</button></div></div>'
+      +barRow('Charge',load,cap)
+      +'<div class="slots">'+h.items.map((it,ci)=>{
+        const k=norm(it),dup=k&&D.loc.get(k).length>1,f=k?D.fx.get(k):null,hit=q&&k&&k.includes(q);
+        const cls=!k?'':dup?'dup':f?'ok':'nf',info=!k?'Libre':dup?'En double : '+where(D,k):f?fmt(f.total)+' /min':'Aucun flux';
+        return '<div class="slot '+cls+(hit?' hit':'')+'"><span class="sl">C'+(ci+1)+'</span><input list="items" data-a="slot" data-id="'+id+'" data-i="'+ci+'" data-k="s-'+id+'-'+ci+'" value="'+esc(it)+'" placeholder="Libre" aria-label="Hall '+letter(hi)+' conteneur '+(ci+1)+'" autocomplete="off"><span class="sf">'+esc(info)+'</span></div>';
+      }).join('')+'</div>'
+      +'<div class="filt"><span>Filtre gauche et droite de ses répartiteurs : '+list.length+' item(s)</span><button data-a="copy" data-copy="'+esc(list.join('\n'))+'">Copier la liste</button></div></article>';
+  }).join('');
+  const all=[...new Set(S.halls.flatMap(h=>h.items.map(x=>x.trim()).filter(Boolean)))];
+  $('endCopy').dataset.copy=all.join('\n');
+  $('endCopy').textContent='Copier le filtre du répartiteur de fin ('+all.length+' items)';
+  $('found').textContent=q?(D.loc.has(q)?$('find').value.trim()+' : '+where(D,q):[...D.loc.keys()].filter(k=>k.includes(q)).map(k=>{const it=S.halls[D.loc.get(k)[0].hi].items[D.loc.get(k)[0].ci];return it+' : '+where(D,k);}).join(' · ')||'Aucun conteneur pour cet item.'):'';
+  const free=S.halls.map((h,hi)=>({hi,id:h.id,n:h.items.filter(x=>!norm(x)).length})).filter(x=>x.n);
+  $('unplaced').innerHTML=unplaced.length?unplaced.map(([k,o])=>'<div class="up"><span><b>'+esc(o.nom)+'</b> · '+fmt(o.total)+' /min</span><select data-a="place" data-item="'+esc(o.nom)+'" aria-label="Placer '+esc(o.nom)+'"><option value="">Placer dans…</option>'+free.map(f=>'<option value="'+esc(f.id)+'">Hall '+letter(f.hi)+' ('+f.n+' libre'+(f.n>1?'s':'')+')</option>').join('')+'</select></div>').join(''):'<p class="hint" style="margin:0">Tous les items reçus ont un conteneur.</p>';
+};
+
+const renderFlux=()=>{
+  const D=derive(),lane=SP[S.config.ml],cap=2*SP[S.config.mh];
+  const opts=sel=>S.sources.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===sel?' selected':'')+'>'+esc(s.nom||'Sans nom')+'</option>').join('');
+  const cur=$('as').value;$('as').innerHTML=opts(cur||(S.sources[0]&&S.sources[0].id));
+  const total=S.flux.reduce((a,f)=>a+f.debit,0),unpl=[...D.fx.keys()].filter(k=>!D.loc.has(k)).length;
+  const hOver=D.hallLoad.filter(v=>v>cap).length,sHot=S.sources.filter(s=>D.srcLoad.get(s.id)>lane*0.9).length;
+  $('fluxTiles').innerHTML=tile(fmt(total)+' /min','débit total entrant')+tile(D.fx.size,'items différents reçus')+tile(unpl,'items sans conteneur',unpl>0)+tile(sHot,'voies au-delà de 90 %',sHot>0)+tile(hOver,'halls en surcharge',hOver>0);
+  $('srcBars').innerHTML=S.sources.map(s=>barRow(s.nom||'Sans nom',D.srcLoad.get(s.id),lane,90)).join('')||'<p class="hint">Aucune source.</p>';
+  $('hallBars').innerHTML=S.halls.map((h,i)=>barRow('Hall '+letter(i),D.hallLoad[i],cap)).join('');
+  const ord=new Map(S.sources.map((s,i)=>[s.id,i]));
+  const rows=[...S.flux].sort((a,b)=>((ord.has(a.source)?ord.get(a.source):99)-(ord.has(b.source)?ord.get(b.source):99))||a.item.localeCompare(b.item,'fr'));
+  $('fluxTable').innerHTML=rows.length?'<div class="scroll"><table class="stack"><thead><tr><th>Item</th><th>Débit /min</th><th>Source</th><th>Stocké dans</th><th></th></tr></thead><tbody>'+rows.map(f=>{
+    const k=norm(f.item),w=where(D,k),id=esc(f.id),known=ord.has(f.source);
+    return '<tr><td><b>'+esc(f.item)+'</b></td><td><input type="number" min="0" step="any" data-a="flux-debit" data-id="'+id+'" data-k="fd-'+id+'" value="'+f.debit+'" aria-label="Débit de '+esc(f.item)+'"></td><td><select data-a="flux-src" data-id="'+id+'" data-k="fs-'+id+'" aria-label="Source de '+esc(f.item)+'">'+(known?'':'<option value="" selected>Source supprimée</option>')+opts(f.source)+'</select></td><td>'+(w?esc(w):'<span class="w">Pas de conteneur</span>')+'</td><td><button data-a="flux-del" data-id="'+id+'">Supprimer</button></td></tr>';
+  }).join('')+'</tbody></table></div>':'<p class="hint" style="margin:0">Aucun flux pour l\'instant. Ajoute le premier avec la saisie rapide ci-dessus, ou <button data-a="demo">charge un exemple</button> pour voir l\'outil rempli.</p>';
+};
+
+const keepFocus=fn=>{const a=document.activeElement,k=a&&a.dataset&&a.dataset.k;fn();if(k){const el=document.querySelector('[data-k="'+CSS.escape(k)+'"]');if(el&&el!==document.activeElement)el.focus();}};
+let dirty3d=true;
+const refresh=()=>{save();setTimeout(()=>{keepFocus(()=>{renderList();renderSources();renderHub();renderFlux();});dirty3d=true;if(cur()==='repartiteurs')build3d();},0);};
+
+const act=(a,el)=>{
+  const id=el.dataset.id,si=S.sources.findIndex(s=>s.id===id);
+  if(a==='src-nom'){if(si>=0)S.sources[si].nom=el.value.trim().slice(0,40);}
+  else if(a==='src-up'||a==='src-down'){const j=si+(a==='src-up'?-1:1);if(si<0||j<0||j>=S.sources.length)return;[S.sources[si],S.sources[j]]=[S.sources[j],S.sources[si]];}
+  else if(a==='src-del'){if(si<0)return;const old=S.sources[si];S.sources.splice(si,1);undo('Source « '+esc(old.nom)+' » supprimée.',()=>S.sources.splice(si,0,old));}
+  else if(a==='hall-n'){const h=S.halls.find(x=>x.id===id);if(!h)return;const n=Math.min(16,Math.max(1,parseInt(el.value,10)||1));h.items=h.items.slice(0,n);while(h.items.length<n)h.items.push('');}
+  else if(a==='hall-del'){const i=S.halls.findIndex(x=>x.id===id);if(i<0||S.halls.length<2)return;const old=S.halls[i];S.halls.splice(i,1);undo('Hall '+letter(i)+' supprimé.',()=>S.halls.splice(i,0,old));}
+  else if(a==='slot'){const h=S.halls.find(x=>x.id===id);if(!h)return;h.items[+el.dataset.i]=el.value.trim()?canon(el.value).slice(0,60):'';}
+  else if(a==='place'){const h=S.halls.find(x=>x.id===el.value);if(!h)return;const i=h.items.findIndex(x=>!norm(x));if(i<0)return;h.items[i]=el.dataset.item;}
+  else if(a==='flux-debit'){const f=S.flux.find(x=>x.id===id);if(f)f.debit=Math.max(0,Number(el.value)||0);}
+  else if(a==='flux-src'){const f=S.flux.find(x=>x.id===id);if(f)f.source=el.value;}
+  else if(a==='flux-del'){const i=S.flux.findIndex(x=>x.id===id);if(i<0)return;const old=S.flux[i];S.flux.splice(i,1);undo('Flux « '+esc(old.item)+' » supprimé.',()=>S.flux.splice(i,0,old));}
+  else if(a==='demo'){const snap=JSON.stringify(S);demo();undo('Exemple chargé : 10 flux et 9 conteneurs. La poutre en acier n\'a volontairement pas de conteneur.',()=>{S=JSON.parse(snap);});}
+  else return;
+  refresh();
+};
+let undoFn=null;
+const undo=(txt,fn)=>{undoFn=fn;say(txt+' <button id="undo">Annuler</button>');};
+document.addEventListener('change',e=>{const a=e.target.dataset&&e.target.dataset.a;if(a&&e.target.tagName!=='BUTTON')act(a,e.target);});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.id==='undo'){if(undoFn){undoFn();undoFn=null;say('');refresh();}return;}
+  const a=b.dataset.a;if(!a)return;
+  if(a==='copy'){copy(b.dataset.copy||'',b);return;}
+  act(a,b);
+});
+const copy=(txt,b)=>{
+  if(!txt){say('Rien à copier : aucun item placé.');return;}
+  if(!navigator.clipboard){say('Copie impossible dans ce navigateur.');return;}
+  navigator.clipboard.writeText(txt).then(()=>{const t=b.textContent;b.textContent='Copié';setTimeout(()=>{b.textContent=t;},1400);},()=>say('Copie refusée par le navigateur.'));
+};
+
+$('srcAdd').addEventListener('click',()=>{if(S.sources.length>=18)return;const s={id:uid(),nom:'Source '+(S.sources.length+1)};S.sources.push(s);refresh();setTimeout(()=>{const el=document.querySelector('[data-k="src-'+s.id+'"]');if(el){el.focus();el.select();}},20);});
+$('hallAdd').addEventListener('click',()=>{if(S.halls.length>=10){say('10 halls au maximum.');return;}S.halls.push({id:uid(),items:Array(8).fill('')});refresh();});
+$('cp').addEventListener('change',()=>{S.config.p=Math.min(4,Math.max(1,parseInt($('cp').value,10)||1));refresh();});
+$('cml').addEventListener('change',()=>{S.config.ml=+$('cml').value;refresh();});
+$('cmh').addEventListener('change',()=>{S.config.mh=+$('cmh').value;refresh();});
+$('find').addEventListener('input',renderHub);
+
+const addFlux=(item,debit,src)=>{
+  item=canon(item).slice(0,60);
+  const ex=S.flux.find(f=>norm(f.item)===norm(item)&&f.source===src);
+  if(ex){ex.debit=debit;}else S.flux.push({id:uid(),item,debit,source:src});
+  refresh();
+  const s=S.sources.find(x=>x.id===src),D=derive(),w=where(D,norm(item));
+  return esc(item)+' : '+fmt(debit)+' /min depuis '+esc(s?s.nom:'?')+(ex?' (mis à jour)':'')+'. '+(w?'Stocké dans '+esc(w)+'.':'<span class="w">Pas encore de conteneur.</span>');
+};
+const findSrc=t=>{const k=norm(t).replace(/^(la |le |les |l')?(source |voie )?/,'');if(!k)return null;return S.sources.find(s=>norm(s.nom)===k)||S.sources.find(s=>norm(s.nom).startsWith(k))||S.sources.find(s=>k.includes(norm(s.nom))&&norm(s.nom));};
+$('qform').addEventListener('submit',e=>{
+  e.preventDefault();
+  const t=$('q').value.trim();
+  const m=t.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(?:\/\s*(?:min|mn)|par\s+min(?:ute)?|items?\/min)?\s*(?:(?:dans|depuis|via|sur|par|de|du)\s+(.+))?$/i);
+  if(!m){$('qmsg').innerHTML='<span class="x">Je n\'ai pas compris. Écris l\'item, le débit, puis la source : « Vis 120/min dans Train ».</span>';return;}
+  let src=m[3]?findSrc(m[3]):(S.sources.length===1?S.sources[0]:S.sources.find(s=>s.id===$('as').value));
+  if(!src){$('qmsg').innerHTML='<span class="x">Source « '+esc(m[3]||'')+' » introuvable. Sources : '+esc(S.sources.map(s=>s.nom).join(', '))+'.</span>';return;}
+  $('qmsg').innerHTML=addFlux(m[1],Number(m[2].replace(',','.')),src.id);
+  $('q').value='';
+});
+$('aform').addEventListener('submit',e=>{
+  e.preventDefault();
+  const it=$('ai').value.trim(),d=Number($('ad').value),src=$('as').value;
+  if(!it||!(d>=0)||$('ad').value===''||!src){$('qmsg').innerHTML='<span class="x">Renseigne l\'item, le débit et la source.</span>';return;}
+  $('qmsg').innerHTML=addFlux(it,d,src);$('ai').value='';$('ad').value='';$('ai').focus();
+});
+
+const demo=()=>{
+  const by=n=>S.sources.find(s=>norm(s.nom)===norm(n))||S.sources[0];
+  if(!S.sources.length)return;
+  const ex=[['Plaque de fer',240,'Convoyeurs'],['Tige de fer',180,'Convoyeurs'],['Vis',600,'Convoyeurs'],['Béton',240,'Camions'],['Câble',120,'Camions'],['Fil',300,'Camions'],['Plaque de fer renforcée',30,'Train'],['Rotor',20,'Train'],['Cadre modulaire',15,'Train'],['Poutre en acier',90,'Train']];
+  ex.forEach(([i,d,s])=>S.flux.push({id:uid(),item:i,debit:d,source:by(s).id}));
+  const place=[[0,'Vis'],[0,'Plaque de fer'],[1,'Fil'],[1,'Béton'],[2,'Tige de fer'],[2,'Câble'],[3,'Plaque de fer renforcée'],[3,'Rotor'],[3,'Cadre modulaire']];
+  place.forEach(([h,it])=>{const H=S.halls[Math.min(h,S.halls.length-1)],i=H.items.findIndex(x=>!norm(x));if(i>=0)H.items[i]=it;});
+};
+
+$('exp').addEventListener('click',()=>{
+  save();const txt=JSON.stringify(S,null,2);
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download='hub-data.json';document.body.appendChild(a);a.click();a.remove();
+  say('Fichier hub-data.json exporté. Mets-le à côté de index.html dans ton dépôt pour que ton copain récupère tes données. Si rien ne s\'est téléchargé, utilise Copier le JSON.');}
+  catch(e){say('Téléchargement impossible ici : utilise Copier le JSON.');}
+});
+$('cpy').addEventListener('click',e=>{save();copy(JSON.stringify(S,null,2),e.currentTarget);});
+$('impb').addEventListener('click',()=>$('imp').click());
+const applyData=(d,label)=>{const n=sanitize(d);if(!n){say('Ce fichier ne ressemble pas à des données du HUB.');return false;}const old=S;S=n;undo(label+' <span class="hint">('+(n.savedAt?new Date(n.savedAt).toLocaleString('fr-FR'):'date inconnue')+')</span>',()=>{S=old;});refresh();return true;};
+$('imp').addEventListener('change',()=>{
+  const f=$('imp').files[0];if(!f)return;
+  const rd=new FileReader();
+  rd.onload=()=>{try{applyData(JSON.parse(rd.result),'Données importées depuis '+esc(f.name)+'.');}catch(e){say('Fichier JSON illisible.');}$('imp').value='';};
+  rd.readAsText(f);
+});
+fetch('hub-data.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
+  const n=d&&sanitize(d);if(!n)return;
+  if(!hadLocal){S=n;refresh();say('Données chargées depuis hub-data.json du dépôt.');return;}
+  if(n.savedAt&&n.savedAt!==S.savedAt){
+    say('Le dépôt contient une version du '+esc(new Date(n.savedAt).toLocaleString('fr-FR'))+'. <button id="loadRepo">La charger</button>');
+    $('loadRepo').addEventListener('click',()=>applyData(n,'Version du dépôt chargée.'));
+  }
+}).catch(()=>{});
+
+const TABS=['repartiteurs','hub','flux'];
+const cur=()=>TABS.includes(location.hash.slice(1))?location.hash.slice(1):'repartiteurs';
+const show=()=>{
+  const t=cur();
+  TABS.forEach(x=>{$(x).hidden=x!==t;});
+  document.querySelectorAll('nav a').forEach(a=>{if(a.getAttribute('href')==='#'+t)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+  if(t==='repartiteurs'){size3d();if(dirty3d)build3d();}
+};
+addEventListener('hashchange',show);
+
+const LC=[0x4aa3df,0xe0c341,0x3fbf8f,0xd4537e,0x9b7fe0,0x7cc242];
+const SPL=0xfa9549,END=0xc4621b,MG=0x8a8f98,BUF=0xb04a3a,Q=0x555a61,CL=0xb3b3b3,HALL=0x2f9e8f;
+const view=$('view'),lab=$('lab');
+let ren=null,sc,cam,ctl,root;
+const labels=[],fit={};
+const mats={};
+let mat,geo,box,seg,L;
+if(window.THREE&&THREE.OrbitControls){
+  ren=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  ren.setPixelRatio(Math.min(devicePixelRatio,2));view.insertBefore(ren.domElement,lab);
+  sc=new THREE.Scene();cam=new THREE.PerspectiveCamera(38,1,0.1,3000);
+  ctl=new THREE.OrbitControls(cam,ren.domElement);ctl.enableDamping=true;ctl.autoRotateSpeed=0.6;
+  sc.add(new THREE.AmbientLight(0xffffff,0.75));const dl=new THREE.DirectionalLight(0xffffff,0.55);dl.position.set(20,40,25);sc.add(dl);
+  root=new THREE.Group();sc.add(root);
+  fit.pos=new THREE.Vector3();fit.tgt=new THREE.Vector3();
+  mat=(c,o)=>{const k=c+'_'+(o||1);return mats[k]||(mats[k]=new THREE.MeshLambertMaterial({color:c,transparent:!!o,opacity:o||1}));};
+  geo=new THREE.BoxGeometry(1,1,1);
+  box=(w,h,d,c,x,y,z,o)=>{const m=new THREE.Mesh(geo,mat(c,o));m.scale.set(w,h,d);m.position.set(x,y,z);root.add(m);};
+  seg=(a,b,c,t)=>{t=t||0.32;box(Math.abs(b[0]-a[0])+t,Math.abs(b[1]-a[1])+t,Math.abs(b[2]-a[2])+t,c,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2);};
+  L=(t,x,y,z,s)=>{const d=document.createElement('div');d.className='lb'+(s?' s':'');d.textContent=t;lab.appendChild(d);labels.push({d,p:new THREE.Vector3(x,y,z)});};
+}else{$('empty3d').hidden=false;$('empty3d').textContent='La vue 3D n\'a pas pu se charger (three.js). Le reste de l\'outil fonctionne.';}
+
+const groups=n=>{if(n<=3)return[n];if(n%3===0)return Array(n/3).fill(3);if(n%2===0)return Array(n/2).fill(2);const tw=n%3===1?2:1,g=Array((n-tw*2)/3).fill(3);for(let i=0;i<tw;i++)g.push(2);return g;};
+const tree=N=>{
+  const shares=Array(N).fill(1),levels=[];
+  let nodes=[...Array(N)].map((_,k)=>({idx:[k],ch:null,k}));
+  while(nodes.length>1){const next=[];let i=0;for(const g of groups(nodes.length)){const ch=nodes.slice(i,i+g);i+=g;const idx=ch.flatMap(c=>c.idx);idx.forEach(j=>{shares[j]/=g;});next.push({idx,ch});}levels.push(next);nodes=next;}
+  return{levels,shares,root:nodes[0]};
+};
+
+const build3d=()=>{
+  dirty3d=false;
+  const N=S.sources.length,H=S.halls.length,T=tree(Math.max(N,1));
+  stats3d(T,N,H);
+  if(!ren)return;
+  sc.remove(root);root=new THREE.Group();sc.add(root);lab.textContent='';labels.length=0;
+  $('empty3d').hidden=N>0;if(!N)return;
+  const dx=0.55,halfW=(N-1)/2*dx,sp=Math.max(4.6,2*halfW+2.6),hx=i=>(i-(H-1)/2)*sp;
+  const lv=T.levels.length,y0=0.6,zs=1.1;
+  const p=Math.min(S.config.p,N),F=Math.ceil(N/p),RS=8;
+  const fl=k=>Math.floor(k/p),zr=k=>(k%p)*RS,zMax=(p-1)*RS;
+  const zMin=-(1.6+lv*zs),hallZ=zMax+1.6+lv*zs+3.4;
+  const x0=hx(0)-sp/2-2.5,x1=hx(H-1)+sp/2+1,yF=f=>4+f*3.2,top=yF(F-1);
+  box(x1-x0+16,0.15,hallZ-zMin+10,0x888780,(x0+x1)/2,-0.1,(hallZ+zMin)/2,0.12);
+  for(let f=0;f<F;f++)box(x1-x0+10,0.12,zMax+10,0x888780,(x0+x1)/2+1,yF(f)-0.6,zMax/2-0.6,0.07);
+  for(let k=0;k<N;k++){
+    const y=yF(fl(k)),Z=zr(k),c=LC[k%LC.length],zl=Z-3.8;
+    box(2.6,1.8,2.6,c,x0-5,y,Z);L(S.sources[k].nom||'Source '+(k+1),x0-5,y+1.2,Z,1);
+    seg([x0-3.7,y,Z],[x0-1.6,y,Z],c);box(1.2,1.2,1.2,MG,x0-1,y,Z);seg([x0-0.4,y,Z],[x1,y,Z],c);
+    for(let i=0;i<H;i++){
+      const x=hx(i),xo=x+(k-(N-1)/2)*dx;box(1.3,1.3,1.3,SPL,x,y,Z);
+      for(const s of[1,-1]){const zc=Z+s*1.6;if(Math.abs(xo-x)>0.01)seg([x,y,Z+s*0.65],[xo,y,Z+s*0.65],CL,0.26);seg([xo,y,Z+s*0.65],[xo,y,zc],CL,0.26);seg([xo,y,zc],[xo,y0,zc],CL,0.24);}
+    }
+    box(1.4,1.4,1.4,END,x1+0.7,y,Z);seg([x1+1.4,y,Z],[x1+2.8,y,Z],CL);box(1.6,1.4,1.6,Q,x1+3.6,y,Z);
+    seg([x1+0.7,y,Z-0.7],[x1+0.7,y,zl],CL);seg([x1+0.7,y,zl],[x0-1,y,zl],CL);seg([x0-1,y,zl],[x0-1,y,Z-0.6],CL);
+    box(2.8,1.8,2.2,BUF,x0+4,y,zl);
+    if(k===N-1){L("Merger d'entrée",x0-1,y+0.9,Z);L('Fin',x1+0.7,y+1,Z);L('Quarantaine',x1+3.6,y+1,Z);L('Tampon',x0+4,y+1.2,zl);L('Boucle',(x0+x1)/2,y+0.5,zl);}
+  }
+  for(let i=0;i<H;i++){
+    const x=hx(i);
+    for(const s of[1,-1]){
+      const pos=new Map(),zb=s===1?zMax+1.6:-1.6;
+      for(let k=0;k<N;k++){const lx=x+(k-(N-1)/2)*dx,lz=zr(k)+s*1.6;if(Math.abs(lz-zb)>0.01)seg([lx,y0,lz],[lx,y0,zb],CL,0.26);pos.set(k,{x:lx,z:zb});}
+      const P=n=>n.ch?pos.get(n):pos.get(n.k);
+      T.levels.forEach((lev,l)=>{const z=zb+s*(l+1)*zs;for(const n of lev){const cs=n.ch.map(P),mx=cs.reduce((a,c)=>a+c.x,0)/cs.length;for(const c of cs){seg([c.x,y0,c.z],[c.x,y0,z],CL,0.26);if(Math.abs(c.x-mx)>0.01)seg([c.x,y0,z],[mx,y0,z],CL,0.26);}box(0.9,0.9,0.9,MG,mx,y0,z);pos.set(n,{x:mx,z});}});
+      const rp=P(T.root);
+      if(s===1)seg([rp.x,y0,rp.z],[rp.x,y0,hallZ-1.6],CL,0.3);
+      else{const xs=x-sp/2+0.6;seg([rp.x,y0,rp.z],[xs,y0,rp.z],CL,0.3);seg([xs,y0,rp.z],[xs,y0,hallZ-1.6],CL,0.3);}
+    }
+    box(Math.min(sp*0.75,6),2.4,3,HALL,x,1.2,hallZ,0.9);L('Hall '+letter(i),x,2.8,hallZ,1);
+  }
+  if(lv)L('Arbre de mergers',hx(0),1.5,zMin);
+  const D=Math.max(x1-x0+14,top*1.5,zMax+30,30);
+  fit.tgt.set((x0+x1)/2,top*0.42,zMax/2+1);fit.pos.set(fit.tgt.x+D*0.5,top*0.6+D*0.42,D*0.95);
+  cam.position.copy(fit.pos);ctl.target.copy(fit.tgt);ctl.update();
+};
+
+const stats3d=(T,N,H)=>{
+  const{ml,mh}=S.config,lane=SP[ml],hall=SP[mh],p=Math.min(S.config.p,Math.max(N,1)),F=Math.ceil(N/p)||0;
+  const mpc=N>1?T.levels.reduce((a,l)=>a+l.length,0):0;
+  $('t3d').textContent=N+' source'+(N>1?'s':'')+', '+H+' hall'+(H>1?'s':'')+', '+F+' étage'+(F>1?'s':'');
+  $('cards3d').innerHTML=tile(N*H+N,'répartiteurs programmables ('+N*H+' de hall, '+N+' de fin)')+tile(N+2*H*mpc,'mergers ('+mpc+' par collecteur)')+tile(N,'tampons industriels')+tile(2*H*N,'ascenseurs')+tile(fmt(N*lane)+' /min','entrée max, Mk'+ml)+tile(fmt(2*H*hall)+' /min','capacité des halls, Mk'+mh);
+  if(!N){$('tree').textContent='';$('bars3d').innerHTML='';return;}
+  const mx=Math.max(...T.shares),mn=Math.min(...T.shares);
+  $('tree').textContent='Arbre par collecteur : '+(T.levels.length?T.levels.map(l=>l.map(n=>n.ch.length).join('+')).join(' → '):'aucun merger')+'. '+(mx-mn<1e-9?'Toutes les sources ont la même part.':'Parts inégales : de '+(mn*100).toFixed(1)+' % à '+(mx*100).toFixed(1)+' %.');
+  $('bars3d').innerHTML=T.shares.map((s,k)=>'<div class="br"><span>'+esc(S.sources[k].nom||'Source '+(k+1))+'</span><div class="tr"><i style="width:'+(s/mx*100)+'%;background:var(--acc)"></i></div><span class="v">'+(s*100).toFixed(1)+' % · '+fmt(s*hall)+' /min</span></div>').join('');
+};
+
+const size3d=()=>{if(!ren)return;const w=view.clientWidth,h=view.clientHeight;if(!w)return;ren.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();};
+const ro=new ResizeObserver(size3d);ro.observe(view);
+$('rot').addEventListener('click',()=>{if(!ren)return;ctl.autoRotate=!ctl.autoRotate;$('rot').textContent=ctl.autoRotate?'Arrêter':'Rotation auto';});
+$('reset').addEventListener('click',()=>{if(!ren)return;cam.position.copy(fit.pos);ctl.target.copy(fit.tgt);ctl.update();});
+const v3=ren?new THREE.Vector3():null;
+const tick=()=>{
+  requestAnimationFrame(tick);
+  if(!ren||cur()!=='repartiteurs')return;
+  ctl.update();ren.render(sc,cam);
+  const w=view.clientWidth,h=view.clientHeight;
+  for(const o of labels){v3.copy(o.p).project(cam);if(v3.z>1){o.d.style.display='none';continue;}o.d.style.display='block';o.d.style.left=((v3.x+1)/2*w)+'px';o.d.style.top=((1-v3.y)/2*h)+'px';}
+};
+
+renderList();renderSources();renderHub();renderFlux();show();tick();
+if(S.savedAt)$('saved').textContent='Dernière sauvegarde : '+new Date(S.savedAt).toLocaleString('fr-FR');
+}
+</script>
+</body>
+</html>
