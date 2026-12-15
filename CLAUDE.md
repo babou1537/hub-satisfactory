@@ -4,6 +4,7 @@ Page web autonome (un seul `index.html`, sans build) pour gérer le HUB de stock
 
 ## Le HUB en jeu
 - 6 halls, de A à F. Un hall est une rangée de conteneurs, avec **un item différent par conteneur**.
+  - Ordre des halls sur la voie dans la partie : **F → E → A → D → C → B** (le premier répartiteur de chaque voie sert le hall F).
   - A et B : 6 conteneurs, réservés aux items à gros débit.
   - C à F : 8 conteneurs.
 - Chaque hall est alimenté par **2 tapis**, Mk4 aujourd'hui, à monter jusqu'au Mk6.
@@ -34,7 +35,7 @@ Page web autonome (un seul `index.html`, sans build) pour gérer le HUB de stock
 - three.js r128 (cdnjs) et OrbitControls (jsdelivr) pour la 3D. Si three.js ne charge pas, le reste de la page marche.
 - 3 onglets, choisis par le hash de l'URL : `#repartiteurs`, `#hub`, `#flux`.
   - **Gestion répartiteurs** : liste des sources (ordre = ordre des voies), voies par étage, niveaux des voies et des tapis de hall. Vue 3D générée (étages, boucles, tampons, arbres de mergers, halls), compteurs de pièces, part de chaque source.
-  - **Gestion HUB** : conteneurs de chaque hall (un item par conteneur, nommés lettre du hall + numéro : A1, A2… B1…), charge du hall, recherche « Où est stocké… », bouton pour copier les filtres d'un hall et ceux du répartiteur de fin, items reçus sans conteneur à placer.
+  - **Gestion HUB** : ordre des halls sur la voie (↑ ↓ sur chaque hall), conteneurs de chaque hall (un item par conteneur, nommés lettre du hall + numéro : A1, A2… B1…), charge du hall, recherche « Où est stocké… », bouton pour copier les filtres d'un hall et ceux du répartiteur de fin, items reçus sans conteneur à placer.
   - **Gestion flux** : une carte par entrée (`inlets()`), avec sa barre de charge (repère à 90 %) et ses items. « + Ajouter un item » ouvre le sélecteur ; l'item arrive à 0 /min, débit sélectionné pour être tapé (`addTo`). Par ligne : débit (suggestions des vitesses de tapis, `#rates`), ⇄ pour changer d'entrée, × pour supprimer, « Placer dans un hall… » si l'item n'a pas de conteneur. On glisse un item par son icône vers une autre carte. Déplacer vers une entrée qui a déjà l'item additionne les débits (`moveFlux`). Les flux d'une source supprimée apparaissent dans une carte « Source supprimée ». En dessous : charge des halls et tableau de tous les flux (repliable). Pas de saisie en phrase.
 - **Sélecteur d'items** (`#picker`) :
   - Sur les champs `data-pick` (conteneurs, « Où est stocké… ») : s'ouvre au clic ou à la frappe (pas au focus, pour ne pas se rouvrir après un rendu), la saisie du champ filtre, choisir remplit le champ et déclenche `input` + `change`.
@@ -55,15 +56,15 @@ Page web autonome (un seul `index.html`, sans build) pour gérer le HUB de stock
 - Format, validé par `sanitize()` :
   ```json
   {
-    "version": 2,
+    "version": 3,
     "savedAt": "ISO",
     "config": { "p": 3, "ml": 4, "mh": 4, "v": 2, "o": 1 },
     "sources": [{ "id": "…", "nom": "Camions", "sep": false }],
-    "halls": [{ "id": "…", "items": ["Vis", "", "…"] }],
+    "halls": [{ "id": "…", "l": "F", "items": ["Vis", "", "…"] }],
     "flux": [{ "id": "…", "item": "Plaque de fer", "debit": 30, "source": "<id de source>", "lane": 0 }]
   }
   ```
-  `p` = sources côte à côte ; `o` = sorties utilisées par répartiteur (1 ou 2) ; `ml` / `mh` = niveaux Mk des voies et des tapis de hall ; `v` = convoyeurs (voies) par source ; `sep` = source à 2 petits conteneurs (voies indépendantes) ; `lane` = voie du flux (0 ou 1), utilisée seulement si sa source est `sep`. Les lettres des halls viennent de leur position dans la liste.
+  `p` = sources côte à côte ; `o` = sorties utilisées par répartiteur (1 ou 2) ; `ml` / `mh` = niveaux Mk des voies et des tapis de hall ; `v` = convoyeurs (voies) par source ; `sep` = source à 2 petits conteneurs (voies indépendantes) ; `lane` = voie du flux (0 ou 1), utilisée seulement si sa source est `sep`. `l` = lettre du hall, qu’il garde quand on change l’ordre ; l’ordre de la liste `halls` est l’ordre des halls sur la voie (`HALL_ORDER` par défaut). Un nouveau hall prend la première lettre libre. Passage en version 3 (`sanitize()`) : les données sans lettre prennent la lettre de leur position, puis les 6 halls d’origine sont rangés dans l’ordre `HALL_ORDER`.
 - **Partage en direct** (si `FB` est renseigné en haut du script) : Firebase Realtime Database, SDK compat chargé à la demande depuis gstatic. Tout l'état est stocké sous `hubs/<salle>` sous la forme `{ data: "<JSON de S>", savedAt, by }` (en chaîne, pour éviter que Firebase transforme les tableaux). La salle est un code de 16 caractères, porté par le lien `?salle=…` puis gardé dans `localStorage` (`hubSatisfactory.salle`). C'est la seule protection : qui a le lien peut modifier.
   - Chaque `save()` pousse l'état (300 ms d'attente) ; les mises à jour des autres sont appliquées tout de suite, sauf si on est en train de saisir dans un champ rendu (`data-k`) : elles attendent la sortie du champ, ou sont prises comme base de la prochaine `act()`.
   - À la connexion : base vide, ou état local plus récent → on pousse le local ; sinon on prend la base.

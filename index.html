@@ -180,6 +180,8 @@ section h2{font-size:clamp(28px,3.6vw,38px);margin-bottom:6px}
 #halls{display:grid;gap:16px}
 .hall .hh{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px}
 .hall h3{font-size:28px}
+.hall h3 .pos{font:400 14px Barlow,sans-serif;color:var(--mut);margin-inline-start:6px}
+.hall .hh button{padding:0 12px}
 .hall .hh label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut)}
 .hall .hh input{width:84px}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin-top:12px}
@@ -200,6 +202,7 @@ img.ic{width:24px;height:24px;object-fit:contain;vertical-align:middle;margin-in
 <h2 id="h-hub">Gestion HUB</h2>
 <p class="lead">Un item par conteneur. La charge d'un hall additionne les flux de ses items. Un item placé dans deux halls part dans le premier sur la voie.</p>
 <div class="tiles" id="hubTiles"></div>
+<p class="hint" id="hallOrder" style="margin:-6px 0 14px"></p>
 <div class="bar2">
 <label>Où est stocké…<input id="find" data-pick placeholder="Plaque de fer" autocomplete="off"></label>
 <button id="hallAdd">Ajouter un hall</button>
@@ -345,16 +348,25 @@ const RENAME={"tige de fer":"Barre de fer","fil":"Fil électrique","poutre indus
 const canon=s=>{const k=norm(s);if(RENAME[k])return RENAME[k];const x=BY.get(k);return x?x.nom:String(s).trim();};
 const ICON='icons/';
 const ico=n=>{const x=BY.get(norm(n));return x&&x.ic?'<img class="ic" src="'+ICON+x.ic+'.png" alt="" width="24" height="24" loading="lazy">':'';};
-const slotName=(hi,ci)=>letter(hi)+(ci+1);
-const defaults=()=>({version:2,savedAt:'',config:{p:3,ml:4,mh:4,v:2,o:1},sources:['Convoyeurs','Camions','Train'].map(n=>({id:uid(),nom:n})),halls:[6,6,8,8,8,8].map(c=>({id:uid(),items:Array(c).fill('')})),flux:[]});
+// Un hall garde sa lettre (l) ; l'ordre de la liste est l'ordre des halls sur la voie.
+const HALL_ORDER=['F','E','A','D','C','B'];
+const hl=i=>S.halls[i]?S.halls[i].l:'?';
+const freeLetter=used=>[...'ABCDEFGHIJ'].find(c=>!used.has(c));
+const slotName=(hi,ci)=>hl(hi)+(ci+1);
+const defaults=()=>({version:3,savedAt:'',config:{p:3,ml:4,mh:4,v:2,o:1},sources:['Convoyeurs','Camions','Train'].map(n=>({id:uid(),nom:n})),halls:HALL_ORDER.map(l=>({id:uid(),l,items:Array(l<'C'?6:8).fill('')})),flux:[]});
 const sanitize=d=>{
   if(!d||!Array.isArray(d.sources)||!Array.isArray(d.halls))return null;
   const cl=(v,a,b,df)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,Math.round(v))):df;};
   const str=(v,n)=>String(v??'').slice(0,n);
-  const halls=d.halls.slice(0,10).map(h=>({id:str(h&&h.id,20)||uid(),items:(Array.isArray(h&&h.items)?h.items:[]).slice(0,16).map(x=>{x=str(x,60);return x.trim()?canon(x):'';})}));
+  const halls=d.halls.slice(0,10).map(h=>({id:str(h&&h.id,20)||uid(),l:/^[A-J]$/.test(h&&h.l)?h.l:'',items:(Array.isArray(h&&h.items)?h.items:[]).slice(0,16).map(x=>{x=str(x,60);return x.trim()?canon(x):'';})}));
   halls.forEach(h=>{if(!h.items.length)h.items=[''];});
+  // Lettres manquantes (données d'avant la version 3) : la position ; en double : la première libre.
+  const used=new Set();halls.forEach(h=>{if(h.l&&!used.has(h.l))used.add(h.l);else h.l='';});
+  halls.forEach((h,i)=>{if(!h.l){h.l=used.has(letter(i))?freeLetter(used):letter(i);used.add(h.l);}});
+  // Passage en version 3 : les 6 halls d'origine prennent l'ordre de la partie sur la voie.
+  if(!(d.version>=3)&&halls.length===HALL_ORDER.length&&halls.every((h,i)=>h.l===letter(i)))halls.sort((a,b)=>HALL_ORDER.indexOf(a.l)-HALL_ORDER.indexOf(b.l));
   const old=!(d.version>=2);
-  return{version:2,savedAt:str(d.savedAt,40),config:{p:old?3:cl(d.config&&d.config.p,1,6,3),o:cl(d.config&&d.config.o,1,2,1),ml:cl(d.config&&d.config.ml,3,6,5),mh:cl(d.config&&d.config.mh,3,6,4),v:cl(d.config&&d.config.v,1,2,2)},
+  return{version:3,savedAt:str(d.savedAt,40),config:{p:old?3:cl(d.config&&d.config.p,1,6,3),o:cl(d.config&&d.config.o,1,2,1),ml:cl(d.config&&d.config.ml,3,6,5),mh:cl(d.config&&d.config.mh,3,6,4),v:cl(d.config&&d.config.v,1,2,2)},
     sources:d.sources.slice(0,18).map(s=>({id:str(s&&s.id,20)||uid(),nom:str(s&&s.nom,40),sep:!!(s&&s.sep)})),
     halls:halls.length?halls:defaults().halls,
     flux:(Array.isArray(d.flux)?d.flux:[]).slice(0,600).map(f=>({id:str(f&&f.id,20)||uid(),item:canon(str(f&&f.item,60)),debit:Math.max(0,Number(f&&f.debit)||0),source:str(f&&f.source,20),lane:cl(f&&f.lane,0,1,0)}))};
@@ -423,10 +435,11 @@ const renderHub=()=>{
   const unplaced=[...D.fx].filter(([k])=>!D.loc.has(k));
   const over=S.halls.filter((_,i)=>hallOver(D,i)).length,dups=[...D.loc.values()].filter(l=>l.length>1).length;
   $('hubTiles').innerHTML=tile(used+' / '+slots,'conteneurs occupés')+tile(D.loc.size,'items différents placés')+tile(unplaced.length,'items reçus sans conteneur',unplaced.length>0)+tile(over,'halls en surcharge',over>0)+(dups?tile(dups,'items en double',1):'');
+  $('hallOrder').textContent='Ordre des halls sur la voie : '+S.halls.map(h=>h.l).join(' → ')+'. Change-le avec ↑ ↓ sur chaque hall.';
   $('halls').innerHTML=S.halls.map((h,hi)=>{
     const id=esc(h.id);
     const list=[...new Set(h.items.map(x=>x.trim()).filter(Boolean))];
-    return '<article class="hall card"><div class="hh"><h3>Hall '+letter(hi)+'</h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label>Conteneurs<input type="number" min="1" max="16" step="1" data-a="hall-n" data-id="'+id+'" data-k="hn-'+id+'" value="'+h.items.length+'"></label><button data-a="hall-del" data-id="'+id+'">Supprimer ce hall</button></div></div>'
+    return '<article class="hall card"><div class="hh"><h3>Hall '+hl(hi)+' <small class="pos">'+(hi+1)+'<sup>'+(hi?'e':'er')+'</sup> sur la voie</small></h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button data-a="hall-up" data-id="'+id+'" aria-label="Avancer le hall '+hl(hi)+' sur la voie"'+(hi?'':' disabled')+'>↑</button><button data-a="hall-down" data-id="'+id+'" aria-label="Reculer le hall '+hl(hi)+' sur la voie"'+(hi<S.halls.length-1?'':' disabled')+'>↓</button><label>Conteneurs<input type="number" min="1" max="16" step="1" data-a="hall-n" data-id="'+id+'" data-k="hn-'+id+'" value="'+h.items.length+'"></label><button data-a="hall-del" data-id="'+id+'">Supprimer ce hall</button></div></div>'
       +hallBars(D,hi,oneSide()?'Tapis ':'',['gauche','droit'])
       +'<div class="slots">'+h.items.map((it,ci)=>{
         const k=norm(it),dup=k&&D.loc.get(k).length>1,f=k?D.fx.get(k):null,hit=q&&k&&k.includes(q);
@@ -440,7 +453,7 @@ const renderHub=()=>{
   $('endCopy').textContent='Copier le filtre du répartiteur de fin ('+all.length+' items)';
   $('found').textContent=q?(D.loc.has(q)?$('find').value.trim()+' : '+where(D,q):[...D.loc.keys()].filter(k=>k.includes(q)).map(k=>{const it=S.halls[D.loc.get(k)[0].hi].items[D.loc.get(k)[0].ci];return it+' : '+where(D,k);}).join(' · ')||'Aucun conteneur pour cet item.'):'';
   const free=freeHalls();
-  $('unplaced').innerHTML=unplaced.length?unplaced.map(([k,o])=>'<div class="up"><span>'+ico(o.nom)+'<b>'+esc(o.nom)+'</b> · '+fmt(o.total)+' /min</span><select data-a="place" data-item="'+esc(o.nom)+'" aria-label="Placer '+esc(o.nom)+'"><option value="">Placer dans…</option>'+free.map(f=>'<option value="'+esc(f.id)+'">Hall '+letter(f.hi)+' ('+f.n+' libre'+(f.n>1?'s':'')+')</option>').join('')+'</select></div>').join(''):'<p class="hint" style="margin:0">Tous les items reçus ont un conteneur.</p>';
+  $('unplaced').innerHTML=unplaced.length?unplaced.map(([k,o])=>'<div class="up"><span>'+ico(o.nom)+'<b>'+esc(o.nom)+'</b> · '+fmt(o.total)+' /min</span><select data-a="place" data-item="'+esc(o.nom)+'" aria-label="Placer '+esc(o.nom)+'"><option value="">Placer dans…</option>'+free.map(f=>'<option value="'+esc(f.id)+'">Hall '+hl(f.hi)+' ('+f.n+' libre'+(f.n>1?'s':'')+')</option>').join('')+'</select></div>').join(''):'<p class="hint" style="margin:0">Tous les items reçus ont un conteneur.</p>';
 };
 
 let fresh='';
@@ -460,7 +473,7 @@ const renderFlux=()=>{
       +'<input type="number" min="0" step="any" list="rates" inputmode="decimal" data-a="flux-debit" data-id="'+id+'" data-k="fd-'+id+'" value="'+f.debit+'" aria-label="Débit de '+esc(f.item)+' par minute" title="Débit /min">'
       +'<select class="mv" data-a="flux-src" data-id="'+id+'" aria-label="Déplacer '+esc(f.item)+' vers une autre entrée" title="Déplacer vers…"><option value="">⇄</option>'+IN.filter(i=>i.key!==ik).map(i=>'<option value="'+esc(i.key)+'">'+esc(i.nom)+'</option>').join('')+'</select>'
       +'<button data-a="flux-del" data-id="'+id+'" aria-label="Supprimer '+esc(f.item)+'" title="Supprimer">×</button>'
-      +(l?'':'<div class="pl"><select data-a="place" data-item="'+esc(f.item)+'" aria-label="Placer '+esc(f.item)+'"><option value="">Placer dans un hall…</option>'+free.map(h=>'<option value="'+esc(h.id)+'">Hall '+letter(h.hi)+' ('+h.n+' libre'+(h.n>1?'s':'')+')</option>').join('')+'</select></div>')+'</div>';
+      +(l?'':'<div class="pl"><select data-a="place" data-item="'+esc(f.item)+'" aria-label="Placer '+esc(f.item)+'"><option value="">Placer dans un hall…</option>'+free.map(h=>'<option value="'+esc(h.id)+'">Hall '+hl(h.hi)+' ('+h.n+' libre'+(h.n>1?'s':'')+')</option>').join('')+'</select></div>')+'</div>';
   };
   const card=(key,nom,cap,list,add)=>{
     const load=list.reduce((a,f)=>a+f.debit,0),pct=cap?load/cap*100:0,c=pct>100?'x':pct>90?'w':'';
@@ -472,7 +485,7 @@ const renderFlux=()=>{
   S.flux.forEach(f=>(byIn.get(inletKey(f))||orph).push(f));
   $('inlets').innerHTML=IN.map(i=>card(i.key,i.nom,i.cap,byIn.get(i.key),1)).join('')+(orph.length?card('','Source supprimée',0,orph,0):'')||'<p class="hint">Aucune source : ajoute-en une dans Gestion répartiteurs.</p>';
   $('allSum').textContent='Tous les flux ('+S.flux.length+')';
-  $('hallBars').innerHTML=S.halls.map((h,i)=>hallBars(D,i,'Hall '+letter(i)+(oneSide()?' · ':''))).join('');
+  $('hallBars').innerHTML=S.halls.map((h,i)=>hallBars(D,i,'Hall '+hl(i)+(oneSide()?' · ':''))).join('');
   $('hallHint').textContent=oneSide()?'Chaque tapis a sa propre capacité : la voie 1 des sources alimente le tapis gauche, la voie 2 le droit. Une source à conteneur industriel partage ses items entre les deux ; une source à 2 conteneurs envoie chaque item sur sa seule voie.':'Capacité d\'un hall : ses 2 tapis.';
   const ord=new Map(S.sources.map((s,i)=>[s.id,i]));
   const rows=[...S.flux].sort((a,b)=>((ord.has(a.source)?ord.get(a.source):99)-(ord.has(b.source)?ord.get(b.source):99))||a.item.localeCompare(b.item,'fr'));
@@ -500,7 +513,8 @@ const act=(a,el)=>{
   else if(a==='src-up'||a==='src-down'){const j=si+(a==='src-up'?-1:1);if(si<0||j<0||j>=S.sources.length)return;[S.sources[si],S.sources[j]]=[S.sources[j],S.sources[si]];}
   else if(a==='src-del'){if(si<0)return;const old=S.sources[si];S.sources.splice(si,1);undo('Source « '+esc(old.nom)+' » supprimée.',()=>S.sources.splice(si,0,old));}
   else if(a==='hall-n'){const h=S.halls.find(x=>x.id===id);if(!h)return;const n=Math.min(16,Math.max(1,parseInt(el.value,10)||1));h.items=h.items.slice(0,n);while(h.items.length<n)h.items.push('');}
-  else if(a==='hall-del'){const i=S.halls.findIndex(x=>x.id===id);if(i<0||S.halls.length<2)return;const old=S.halls[i];S.halls.splice(i,1);undo('Hall '+letter(i)+' supprimé.',()=>S.halls.splice(i,0,old));}
+  else if(a==='hall-up'||a==='hall-down'){const i=S.halls.findIndex(x=>x.id===id),j=i+(a==='hall-up'?-1:1);if(i<0||j<0||j>=S.halls.length)return;[S.halls[i],S.halls[j]]=[S.halls[j],S.halls[i]];}
+  else if(a==='hall-del'){const i=S.halls.findIndex(x=>x.id===id);if(i<0||S.halls.length<2)return;const old=S.halls[i];S.halls.splice(i,1);undo('Hall '+old.l+' supprimé.',()=>S.halls.splice(i,0,old));}
   else if(a==='slot'){const h=S.halls.find(x=>x.id===id);if(!h)return;h.items[+el.dataset.i]=el.value.trim()?canon(el.value).slice(0,60):'';}
   else if(a==='place'){const h=S.halls.find(x=>x.id===el.value);if(!h)return;const i=h.items.findIndex(x=>!norm(x));if(i<0)return;h.items[i]=el.dataset.item;}
   else if(a==='flux-debit'){const f=S.flux.find(x=>x.id===id);if(f)f.debit=Math.max(0,Number(el.value)||0);}
@@ -528,7 +542,7 @@ const copy=(txt,b)=>{
 
 $('cv').addEventListener('change',()=>{S.config.v=+$('cv').value;if(S.sources.length>maxSrc())say('Plus de '+maxSrc()+' sources : la vue 3D n\'affiche que les '+maxSrc()+' premières.');refresh();});
 $('srcAdd').addEventListener('click',()=>{if(S.sources.length>=maxSrc())return;const s={id:uid(),nom:'Source '+(S.sources.length+1)};S.sources.push(s);refresh();setTimeout(()=>{const el=document.querySelector('[data-k="src-'+s.id+'"]');if(el){el.focus();el.select();}},20);});
-$('hallAdd').addEventListener('click',()=>{if(S.halls.length>=10){say('10 halls au maximum.');return;}S.halls.push({id:uid(),items:Array(8).fill('')});refresh();});
+$('hallAdd').addEventListener('click',()=>{if(S.halls.length>=10){say('10 halls au maximum.');return;}S.halls.push({id:uid(),l:freeLetter(new Set(S.halls.map(h=>h.l))),items:Array(8).fill('')});refresh();});
 $('cp').addEventListener('change',()=>{S.config.p=Math.min(6,Math.max(1,parseInt($('cp').value,10)||1));refresh();});
 $('co').addEventListener('change',()=>{S.config.o=+$('co').value;refresh();});
 $('cml').addEventListener('change',()=>{S.config.ml=+$('cml').value;refresh();});
@@ -818,7 +832,7 @@ const build3d=keepCam=>{
       if(s===1)seg([rp.x,y0,rp.z],[rp.x,y0,hallZ-1.6],CL,0.3);
       else{const xs=x-sp/2+0.6;seg([rp.x,y0,rp.z],[xs,y0,rp.z],CL,0.3);seg([xs,y0,rp.z],[xs,y0,hallZ-1.6],CL,0.3);}
     }
-    box(Math.min(sp*0.75,6),2.4,3,HALL,x,1.2,hallZ,0.9);L('Hall '+letter(i),x,2.8,hallZ,1);
+    box(Math.min(sp*0.75,6),2.4,3,HALL,x,1.2,hallZ,0.9);L('Hall '+hl(i),x,2.8,hallZ,1);
   }
   if(lv)L('Arbre de mergers',hx(0),1.5,zMin);
   const D=Math.max(x1-x0+20,top*1.5,zMax+30,30);
