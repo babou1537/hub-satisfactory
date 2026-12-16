@@ -1,6 +1,6 @@
 # HUB Satisfactory : outil de gestion
 
-Page web autonome (un seul `index.html`, sans build) pour gérer le HUB de stockage central d'une partie Satisfactory (version 1.0). Hébergée sur GitHub Pages et partagée entre deux joueurs de la même partie. Langue de l'interface et des échanges : français.
+Site web statique (`index.html`, `css/`, `js/`, sans build) pour gérer le HUB de stockage central d'une partie Satisfactory (version 1.0). Hébergée sur GitHub Pages et partagée entre deux joueurs de la même partie. Langue de l'interface et des échanges : français.
 
 ## Le HUB en jeu
 - 6 halls, de A à F. Un hall est une rangée de conteneurs, avec **un item différent par conteneur**.
@@ -30,17 +30,30 @@ Page web autonome (un seul `index.html`, sans build) pour gérer le HUB de stock
   - Le répartiteur de fin accepte-t-il environ 44 filtres sur une sortie ?
   - Les blueprints gardent-ils les filtres des répartiteurs ?
 
-## La page (`index.html`)
-- HTML, CSS et JS d'un seul fichier, sans framework.
+## La page
+- Site statique sans build ni framework, servi tel quel par GitHub Pages. Scripts classiques (pas de modules) qui partagent leurs déclarations, chargés dans cet ordre par `index.html` :
+  - `index.html` : structure seule ; `css/app.css` : tous les styles ;
+  - `js/items.js` : catalogue (`CATS`, `ITEMS`) ;
+  - `js/core.js` : config Firebase (`FB`), état `S`, `sanitize()`, `save()`, calculs (`derive`, `inlets`, `suggest`…), étapes du chantier, registres `ACT` et `RENDER`, `act()` / `refresh()` ;
+  - `js/picker.js` : sélecteur d'items ;
+  - `js/tab-repartiteurs.js`, `js/tab-hub.js`, `js/tab-flux.js`, `js/tab-items.js` : un fichier par onglet (rendu et actions) ;
+  - `js/chantier.js` : dialogue de checklist ; `js/sync.js` : import, export, partage en direct, sauvegardes ; `js/main.js` : écouteurs communs, onglets, démarrage.
+- Chaque onglet ajoute sa fonction de rendu à `RENDER` et ses actions à `ACT` : un élément `data-a="nom"` appelle `ACT[nom](élément, data-id)` au clic (bouton) ou au changement (champ). Une action qui renvoie `false` n'a rien changé : pas de sauvegarde.
 - three.js r128 (cdnjs) et OrbitControls (jsdelivr) pour la 3D. Si three.js ne charge pas, le reste de la page marche.
-- 3 onglets, choisis par le hash de l'URL : `#repartiteurs`, `#hub`, `#flux`.
-  - **Gestion répartiteurs** : liste des sources (ordre = ordre des voies), voies par étage, niveaux des voies et des tapis de hall. Vue 3D générée (étages, boucles, tampons, arbres de mergers, halls), compteurs de pièces, part de chaque source.
-  - **Gestion HUB** : ordre des halls sur la voie (↑ ↓ sur chaque hall), conteneurs de chaque hall (un item par conteneur, nommés lettre du hall + numéro : A1, A2… B1…), charge du hall, recherche « Où est stocké… », bouton pour copier les filtres d'un hall et ceux du répartiteur de fin, items reçus sans conteneur à placer.
-  - **Gestion flux** : une carte par entrée (`inlets()`), avec sa barre de charge (repère à 90 %) et ses items. « + Ajouter un item » ouvre le sélecteur ; l'item arrive à 0 /min, débit sélectionné pour être tapé (`addTo`). Par ligne : débit (suggestions des vitesses de tapis, `#rates`), ⇄ pour changer d'entrée, × pour supprimer, « Placer dans un hall… » si l'item n'a pas de conteneur. On glisse un item par son icône vers une autre carte. Déplacer vers une entrée qui a déjà l'item additionne les débits (`moveFlux`). Les flux d'une source supprimée apparaissent dans une carte « Source supprimée ». En dessous : charge des halls et tableau de tous les flux (repliable). Pas de saisie en phrase.
+- 4 onglets, choisis par le hash de l'URL : `#repartiteurs`, `#hub`, `#flux`, `#items`.
+  - **Gestion répartiteurs** : liste des sources (ordre = ordre des voies) avec leur état de construction, voies par étage, niveaux des voies et des tapis de hall. Vue 3D générée (étages, boucles, tampons, arbres de mergers, halls), où les voies d'une source pas encore construite sont transparentes ; compteurs de pièces, part de chaque source.
+  - **Gestion HUB** : chantier en cours (sources et conteneurs pas terminés, avec leur prochaine étape), ordre des halls sur la voie (↑ ↓ sur chaque hall), conteneurs de chaque hall (un item par conteneur, nommés lettre du hall + numéro : A1, A2… B1…) avec leur bouton de checklist, charge du hall, recherche « Où est stocké… », bouton pour copier les filtres d'un hall et ceux du répartiteur de fin, items reçus sans conteneur avec leur placement suggéré (« Placer en X », « Tout placer selon les suggestions »).
+  - **Gestion flux** : une carte par entrée (`inlets()`), avec sa barre de charge (repère à 90 %), ses items et un badge si la source n'est pas encore construite. « + Ajouter un item » ouvre le sélecteur ; l'item arrive à 0 /min, débit sélectionné pour être tapé (`addTo`). Par ligne : débit (suggestions des vitesses de tapis, `#rates`), ⇄ pour changer d'entrée, × pour supprimer, placement suggéré ou « Placer dans un hall… » si l'item n'a pas de conteneur. On glisse un item par son icône vers une autre carte. Déplacer vers une entrée qui a déjà l'item additionne les débits (`moveFlux`). Les flux d'une source supprimée apparaissent dans une carte « Source supprimée ». En dessous : charge des halls et tableau de tous les flux (repliable).
+  - **Items** : tout le catalogue par rubrique (même style que le sélecteur), recherche, filtres Tous / Stockés / Reçus / Sans conteneur ; les items ni stockés ni reçus sont grisés. La fiche de l'item choisi montre son conteneur et son chantier, la charge de son hall, ses flux par entrée (débits modifiables, ajout d'une entrée), les réglages de répartiteurs, ou son placement suggéré. Le nom ou l'icône d'un item ailleurs dans la page (lien `data-goto`) ouvre sa fiche. Sélection, rubrique et filtre sont gardés dans `localStorage` (`hubSatisfactory.items`).
 - **Sélecteur d'items** (`#picker`) :
   - Sur les champs `data-pick` (conteneurs, « Où est stocké… ») : s'ouvre au clic ou à la frappe (pas au focus, pour ne pas se rouvrir après un rendu), la saisie du champ filtre, choisir remplit le champ et déclenche `input` + `change`.
   - Depuis un bouton (`pkOpen(bouton, rappel)`) : affiche son propre champ de recherche et appelle le rappel avec l'item.
   - Rubriques du jeu à gauche, grille d'icônes, conteneur où l'item est déjà placé. Entrée prend le premier résultat, Échap ferme, flèches dans la grille.
+- **Chantier** (`STEPS_ITEM`, `STEPS_SRC`, dialogue `#ckDlg`) : les étapes à cocher en jeu, dans l'ordre, stockées en masque de bits.
+  - Conteneur, 6 étapes. Dans le HUB : 1 répartiteurs intelligents du HUB vers la colonne, 2 connecter le Digital Storage, 3 configurer le conteneur Digital Storage (conteneur industriel modifié en haut de la colonne). Au dispatcheur : 4 répartiteurs programmables des voies, 5 répartiteur de fin de ligne, 6 connecter l'item par son entrée source. Chaque étape affiche le détail concret (colonne, sortie gauche ou droite, voies construites, entrées qui apportent l'item). Changer l'item d'un conteneur (`setSlot`) remet sa checklist à zéro.
+  - Source, 4 étapes : construire ses voies, régler les répartiteurs de hall, régler le répartiteur de fin, brancher la source. État affiché : Prévue (rien de coché), En construction, En service (tout coché). Une source compte comme construite (`built`) dès l'étape 1 : ses voies entrent alors dans les étapes 4 et 5 des conteneurs.
+  - Le dialogue propose « Suivant à terminer » : les sources d'abord, puis les conteneurs dans l'ordre des halls sur la voie.
+- **Placement suggéré** (`suggest()`) : les items reçus sans conteneur, du plus gros débit au plus petit, vont chacun dans le hall qui reste le moins chargé après eux (tapis par tapis en mode 1 sortie), sans saturer si possible. Les halls de 6 conteneurs ou moins (A, B) sont gardés aux gros débits (au moins un demi-tapis). À égalité, un hall qui a déjà des items de la même rubrique est préféré.
 - **Entrée d'une source** (avec 2 convoyeurs, `sources[].sep`) :
   - conteneur industriel (par défaut) : les 2 voies se partagent les items, une seule entrée de capacité 2 × voie ;
   - 2 petits conteneurs (`sep`) : chaque voie est une entrée indépendante de capacité 1 × voie, et chaque flux est rattaché à une voie (`flux[].lane`). Passer une source en `sep` répartit ses flux sur la voie la moins chargée.
@@ -56,19 +69,20 @@ Page web autonome (un seul `index.html`, sans build) pour gérer le HUB de stock
 - Format, validé par `sanitize()` :
   ```json
   {
-    "version": 3,
+    "version": 4,
     "savedAt": "ISO",
     "config": { "p": 3, "ml": 4, "mh": 4, "v": 2, "o": 1 },
-    "sources": [{ "id": "…", "nom": "Camions", "sep": false }],
-    "halls": [{ "id": "…", "l": "F", "items": ["Vis", "", "…"] }],
+    "sources": [{ "id": "…", "nom": "Camions", "sep": false, "ck": 1 }],
+    "halls": [{ "id": "…", "l": "F", "items": ["Vis", "", "…"], "ck": [63, 0, "…"] }],
     "flux": [{ "id": "…", "item": "Plaque de fer", "debit": 30, "source": "<id de source>", "lane": 0 }]
   }
   ```
-  `p` = sources côte à côte ; `o` = sorties utilisées par répartiteur (1 ou 2) ; `ml` / `mh` = niveaux Mk des voies et des tapis de hall ; `v` = convoyeurs (voies) par source ; `sep` = source à 2 petits conteneurs (voies indépendantes) ; `lane` = voie du flux (0 ou 1), utilisée seulement si sa source est `sep`. `l` = lettre du hall, qu’il garde quand on change l’ordre ; l’ordre de la liste `halls` est l’ordre des halls sur la voie (`HALL_ORDER` par défaut). Un nouveau hall prend la première lettre libre. Passage en version 3 (`sanitize()`) : les données sans lettre prennent la lettre de leur position, puis les 6 halls d’origine sont rangés dans l’ordre `HALL_ORDER`.
-- **Partage en direct** (si `FB` est renseigné en haut du script) : Firebase Realtime Database, SDK compat chargé à la demande depuis gstatic. Tout l'état est stocké sous `hubs/<salle>` sous la forme `{ data: "<JSON de S>", savedAt, by }` (en chaîne, pour éviter que Firebase transforme les tableaux). La salle est un code de 16 caractères, porté par le lien `?salle=…` puis gardé dans `localStorage` (`hubSatisfactory.salle`). C'est la seule protection : qui a le lien peut modifier.
+  `p` = sources côte à côte ; `o` = sorties utilisées par répartiteur (1 ou 2) ; `ml` / `mh` = niveaux Mk des voies et des tapis de hall ; `v` = convoyeurs (voies) par source ; `sep` = source à 2 petits conteneurs (voies indépendantes) ; `lane` = voie du flux (0 ou 1), utilisée seulement si sa source est `sep`. `l` = lettre du hall, qu’il garde quand on change l’ordre ; l’ordre de la liste `halls` est l’ordre des halls sur la voie (`HALL_ORDER` par défaut). Un nouveau hall prend la première lettre libre. Passage en version 3 (`sanitize()`) : les données sans lettre prennent la lettre de leur position, puis les 6 halls d’origine sont rangés dans l’ordre `HALL_ORDER`. `ck` = cases cochées du chantier, en masque de bits : par source (4 étapes, 15 = en service) et par conteneur (`halls[].ck`, parallèle à `items`, 6 étapes, 63 = en service). Passage en version 4 : rien de coché.
+- **Partage en direct** (si `FB` est renseigné en haut de `js/core.js`) : Firebase Realtime Database, SDK compat chargé à la demande depuis gstatic. Tout tient sous `hubs/<salle>` : `data` (l'état en chaîne JSON, pour éviter que Firebase transforme les tableaux, avec `by` = l'onglet qui l'a écrit, pour ignorer son propre écho), `savedAt`, `by`, et les sauvegardes `snaps/<t>` (état) et `snapIdx/<t>` (« type|résumé »). On écrit toujours avec `update()`, jamais `set()`, pour ne pas effacer les sauvegardes ; on n'écoute que `data` et `snapIdx`. La salle est un code de 16 caractères, porté par le lien `?salle=…` puis gardé dans `localStorage` (`hubSatisfactory.salle`). C'est la seule protection : qui a le lien peut modifier.
   - Chaque `save()` pousse l'état (300 ms d'attente) ; les mises à jour des autres sont appliquées tout de suite, sauf si on est en train de saisir dans un champ rendu (`data-k`) : elles attendent la sortie du champ, ou sont prises comme base de la prochaine `act()`.
   - À la connexion : base vide, ou état local plus récent → on pousse le local ; sinon on prend la base.
   - Pas de fusion : le dernier qui modifie écrase l'autre.
+- **Sauvegardes automatiques** (bouton « Sauvegardes ») : une copie de l'état au plus une fois par heure, au moment d'une modification (`autoSnap`). Avec le partage en direct, dans la base (48 gardées, communes aux joueurs) ; sinon dans ce navigateur (`hubSatisfactory.snaps`, 12 gardées). « Sauvegarder maintenant » en crée une à la main ; « Restaurer » crée d'abord une sauvegarde « avant restauration », puis applique l'ancienne version (avec Annuler). Une sauvegarde envoyée à la base part avec `data` dans le même `update()`, car les règles exigent que `data` existe dans la salle.
   - Règles Firebase conseillées : lecture et écriture refusées à la racine, autorisées sur `hubs/$salle` si `$salle.length >= 12` et `data` est une chaîne de moins de 1 Mo.
 - Partage hors ligne : **Exporter** ou **Copier le JSON**, puis commit de `hub-data.json` à côté de `index.html`. Sans partage en direct, la page lit `hub-data.json` au chargement : elle l'applique si le navigateur n'a rien, sinon elle propose de le charger.
 
@@ -76,11 +90,11 @@ Page web autonome (un seul `index.html`, sans build) pour gérer le HUB de stock
 - Toute valeur saisie passe par `esc()` avant d'entrer dans du HTML.
 - Une modification passe par `act()` / `refresh()` : sauvegarde, puis nouveau rendu, en gardant le focus.
 - Clair et sombre via `light-dark()`. Accent orange `#fa9549`. Polices Barlow et Barlow Condensed.
-- Garder un seul fichier, sans étape de build, pour que GitHub Pages le serve tel quel.
+- Pas d'étape de build : des fichiers servis tels quels par GitHub Pages. Un nom déclaré au niveau supérieur d'un script est visible des autres : ne jamais déclarer deux fois le même nom.
 - Les items (`ITEMS`, 151) viennent de `Items Catalog.csv` : nom français du jeu, catégorie (`CATS`) et icône (`icons/<nom>.png`, 64 px, copiées une fois depuis satisfactory-calculator.com qui bloque l'affichage direct de ses images sur un autre site). Les anciens noms approximatifs sont convertis par `RENAME` (dans `canon()`, appliqué aussi par `sanitize()`).
 
 ## Idées pour la suite
 - Lier les flux à des usines ou à des trajets de véhicules.
 - Calculer le remplissage des conteneurs (taille de pile × emplacements).
-- Exporter une fiche « réglages des répartiteurs » à imprimer.
+- Exporter une fiche « réglages des répartiteurs » à imprimer (en partie couvert par le détail des étapes du chantier).
 - Fusionner deux fichiers JSON au lieu d'en écraser un.
